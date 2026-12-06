@@ -233,6 +233,68 @@
       color: var(--muted);
     }
 
+    .meta {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .model-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(148, 184, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+    }
+
+    .prompt-box {
+      cursor: pointer;
+    }
+
+    .prompt-box summary {
+      color: var(--accent);
+      user-select: none;
+      list-style: none;
+    }
+
+    .prompt-box summary::-webkit-details-marker { display: none; }
+    .prompt-box summary::before { content: "▸ "; }
+    .prompt-box[open] summary::before { content: "▾ "; }
+
+    .prompt-box p {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(7, 11, 20, 0.7);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: #d7e3f7;
+      line-height: 1.45;
+      cursor: text;
+      user-select: text;
+    }
+
+    .card-link {
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .card-link:focus-visible { outline: none; }
+
     .empty {
       grid-column: 1 / -1;
       text-align: center;
@@ -302,7 +364,7 @@
       const visible = projects.filter((p) => {
         if (activeFilter !== 'all' && p.type !== activeFilter) return false;
         if (!q) return true;
-        return (p.title + ' ' + p.description + ' ' + p.tag).toLowerCase().includes(q);
+        return (p.title + ' ' + p.description + ' ' + p.tag + ' ' + (p.model || '') + ' ' + (p.prompt || '')).toLowerCase().includes(q);
       });
 
       grid.innerHTML = '';
@@ -313,10 +375,13 @@
         grid.appendChild(empty);
       } else {
         for (const p of visible) {
-          const card = document.createElement('a');
+          const card = document.createElement('article');
           card.className = 'card';
-          card.href = p.href;
           if (p.accent) card.style.setProperty('--card-accent', p.accent);
+
+          const link = document.createElement('a');
+          link.className = 'card-link';
+          link.href = p.href;
 
           const thumb = document.createElement('div');
           thumb.className = 'thumb';
@@ -347,7 +412,35 @@
           desc.textContent = p.description;
 
           body.append(h2, desc);
-          card.append(thumb, body);
+          link.append(thumb, body);
+          card.appendChild(link);
+
+          if (p.model || p.prompt) {
+            const meta = document.createElement('div');
+            meta.className = 'meta';
+            meta.style.padding = '10px 18px 16px';
+
+            if (p.model) {
+              const chip = document.createElement('span');
+              chip.className = 'model-chip';
+              chip.textContent = `Модель: ${p.model}`;
+              meta.appendChild(chip);
+            }
+
+            if (p.prompt) {
+              const details = document.createElement('details');
+              details.className = 'prompt-box';
+              const summary = document.createElement('summary');
+              summary.textContent = 'Промпт';
+              const pt = document.createElement('p');
+              pt.textContent = p.prompt;
+              details.append(summary, pt);
+              meta.appendChild(details);
+            }
+
+            card.appendChild(meta);
+          }
+
           grid.appendChild(card);
         }
       }

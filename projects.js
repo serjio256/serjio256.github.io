@@ -30,6 +30,8 @@ window.PROJECTS = [
     type: 'game',
     tag: '3D Tower Defense',
     description: 'Тактическая 3D-оборона базы от волн зомби: 8 видов башен с улучшениями, 4 локации и авиаудары.',
+    model: 'gemini-4-neon',
+    prompt: 'Хочу свою html игру в стиле tower defence, пусть будут люди против зомби, куча разных вариантов вооружения у башен, и чтобы было несколько уровней. Игра в 3d. Графика отличная.',
     href: './projects/zombie-td/',
     cover: './projects/zombie-td/cover.jpg',
     accent: '#fbbf24',
