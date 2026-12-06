@@ -25,6 +25,18 @@ window.PROJECTS = [
     accent: '#6ee7ff',
   },
   {
+    id: 'zombie-td-claude',
+    title: 'Мёртвый рубеж — люди против зомби',
+    type: 'game',
+    tag: '2D Tower Defense',
+    description: 'Оборона убежища выживших от орды мертвецов: 12 бойцов с разным оружием, 9 видов зомби, 5 секторов и 3 сложности.',
+    model: 'claude-fable-5.2-high',
+    prompt: 'Хочу свою html игру в стиле tower defence, пусть будут люди против зомби, куча разных вариантов вооружения у башен, и чтобы было несколько уровней.',
+    href: './projects/zombie-td-claude/',
+    cover: './projects/zombie-td-claude/cover.jpg',
+    accent: '#f5c518',
+  },
+  {
     id: 'zombie-td',
     title: 'БАСТИОН 3D — Оборона от зомби',
     type: 'game',
