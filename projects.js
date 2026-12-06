@@ -25,6 +25,18 @@ window.PROJECTS = [
     accent: '#6ee7ff',
   },
   {
+    id: 'prince-of-persia',
+    title: 'Принц Персии — Песок и сталь',
+    type: 'game',
+    tag: '2D-Платформер · Мобильная',
+    description: 'Мобильное браузерное приключение в стиле классического Принца Персии: акробатика, фехтование, 3 главы дворца и перемотка времени.',
+    model: 'kimi-k3.1-pro-max',
+    prompt: 'Браузерная игра для мобильных телефонов, Принц Персии',
+    href: './projects/prince-of-persia/',
+    cover: './projects/prince-of-persia/cover.jpg',
+    accent: '#e8b86d',
+  },
+  {
     id: 'aeronaut',
     title: 'AERONAUT — Высший пилотаж',
     type: 'game',
