@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+  <title>Змейка на 3D шаре — Земной Глобус</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #020208;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      color: #fff;
+    }
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* HUD */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .hud-card {
+      background: rgba(10, 15, 30, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px 16px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      pointer-events: auto;
+    }
+    .score-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #94a3b8;
+      margin-bottom: 2px;
+    }
+    .score-val {
+      font-size: 26px;
+      font-weight: 800;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+    }
+    .best-val {
+      color: #facc15;
+    }
+    .speed-gauge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: 4px;
+      color: #cbd5e1;
+    }
+    .speed-bar-bg {
+      width: 70px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .speed-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #f43f5e);
+      transition: width 0.1s linear;
+    }
+    .icon-btn {
+      background: rgba(10, 15, 30, 0.65);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+      color: #fff;
+      font-size: 18px;
+      width: 42px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .icon-btn:active {
+      transform: scale(0.92);
+      background: rgba(30, 45, 80, 0.8);
+    }
+
+    /* Указатель на яблоко */
+    #apple-pointer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 44px;
+      height: 44px;
+      z-index: 15;
+      display: none;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.8));
+    }
+    #apple-pointer svg {
+      width: 100%;
+      height: 100%;
+      fill: #ef4444;
+      animation: pulse-arrow 1s infinite alternate ease-in-out;
+    }
+    @keyframes pulse-arrow {
+      from { transform: scale(0.9); }
+      to { transform: scale(1.15); }
+    }
+
+    /* Модальные окна */
+    .modal-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(3, 7, 18, 0.75);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+      padding: 24px;
+      text-align: center;
+    }
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-box {
+      max-width: 460px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      transform: scale(0.95);
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .modal-overlay.active .modal-box {
+      transform: scale(1);
+    }
+    h1 {
+      font-size: 30px;
+      font-weight: 900;
+      background: linear-gradient(135deg, #38bdf8, #818cf8, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+      letter-spacing: -0.5px;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 22px;
+    }
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 14px;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      font-size: 13px;
+      text-align: left;
+    }
+    .key-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 5px;
+      font-family: monospace;
+      font-weight: bold;
+      color: #f8fafc;
+      margin-right: 4px;
+    }
+    .btn-main {
+      width: 100%;
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #050b14;
+      background: linear-gradient(135deg, #38bdf8, #06b6d4);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn-main:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px rgba(56, 189, 248, 0.55);
+    }
+    .btn-main:active {
+      transform: translateY(1px);
+    }
+    .record-pill {
+      display: inline-block;
+      background: linear-gradient(90deg, #f59e0b, #e11d48);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 20px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+      animation: bounce 0.6s infinite alternate;
+    }
+    @keyframes bounce {
+      from { transform: translateY(0); }
+      to { transform: translateY(-4px); }
+    }
+    .stats-row {
+      display: flex;
+      justify-content: space-around;
+      margin-bottom: 22px;
+    }
+
+    /* Мобильные экранные кнопки */
+    #mobile-controls {
+      position: absolute;
+      bottom: 20px;
+      left: 0;
+      width: 100%;
+      padding: 0 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .touch-btn-group {
+      display: flex;
+      gap: 14px;
+      pointer-events: auto;
+    }
+    .touch-btn {
+      width: 68px;
+      height: 68px;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-radius: 50%;
+      color: #fff;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    .touch-btn:active, .touch-btn.pressed {
+      background: rgba(56, 189, 248, 0.45);
+      border-color: #38bdf8;
+      transform: scale(0.92);
+    }
+    .touch-btn-sm {
+      width: 52px;
+      height: 52px;
+      font-size: 18px;
+    }
+
+    /* Вспышка урона */
+    #flash-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: red;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 40;
+      transition: opacity 0.08s linear;
+    }
+
+    /* Виньетка */
+    .vignette {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.7);
+      pointer-events: none;
+      z-index: 5;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+  <div class="vignette"></div>
+  <div id="flash-overlay"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-card">
+      <div class="score-label">Счёт</div>
+      <div id="score-display" class="score-val">0</div>
+      <div class="speed-gauge">
+        <span>СКОРОСТЬ</span>
+        <div class="speed-bar-bg">
+          <div id="speed-bar" class="speed-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px;">
+      <div class="hud-card" style="padding: 10px 14px;">
+        <div class="score-label">Рекорд</div>
+        <div id="best-display" class="score-val best-val">0</div>
+      </div>
+      <button id="sound-btn" class="icon-btn" title="Звук (M)">🔊</button>
+      <button id="pause-btn" class="icon-btn" title="Пауза (P)">⏸</button>
+    </div>
+  </div>
+
+  <!-- Указатель на яблоко вне поля зрения -->
+  <div id="apple-pointer">
+    <svg viewBox="0 0 24 24">
+      <path d="M12 2L2 22l10-4 10 4L12 2z"/>
+    </svg>
+  </div>
+
+  <!-- Экранные кнопки для мобильных устройств -->
+  <div id="mobile-controls">
+    <div class="touch-btn-group">
+      <div id="btn-left" class="touch-btn">◀</div>
+      <div id="btn-right" class="touch-btn">▶</div>
+    </div>
+    <div class="touch-btn-group">
+      <div id="btn-down" class="touch-btn touch-btn-sm" title="Тормоз">▼</div>
+      <div id="btn-up" class="touch-btn touch-btn-sm" title="Форсаж">▲</div>
+    </div>
+  </div>
+
+  <!-- Стартовый экран -->
+  <div id="start-modal" class="modal-overlay active">
+    <div class="modal-box">
+      <h1>ЗМЕЙКА НА ЗЕМЛЕ</h1>
+      <div class="subtitle">Покоряй земной шар вдоль геодезических линий</div>
+      <div class="controls-grid">
+        <div><span class="key-badge">←</span> <span class="key-badge">→</span> / <span class="key-badge">A</span> <span class="key-badge">D</span> Влево / Вправо</div>
+        <div><span class="key-badge">W</span> / <span class="key-badge">↑</span> Ускорение</div>
+        <div><span class="key-badge">S</span> / <span class="key-badge">↓</span> Торможение</div>
+        <div><span class="key-badge">P</span> Пауза &nbsp;|&nbsp; <span class="key-badge">M</span> Звук</div>
+      </div>
+      <button id="start-btn" class="btn-main">НАЧАТЬ ИГРУ</button>
+    </div>
+  </div>
+
+  <!-- Экран проигрыша -->
+  <div id="over-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div id="new-record-tag" class="record-pill" style="display: none;">Новый рекорд!</div>
+      <h1 style="background: linear-gradient(135deg, #f43f5e, #fb7185); -webkit-background-clip: text;">ИГРА ОКОНЧЕНА</h1>
+      <div class="subtitle">Змейка врезалась в собственное тело</div>
+      <div class="stats-row">
+        <div>
+          <div class="score-label">Набрано очков</div>
+          <div id="final-score" class="score-val">0</div>
+        </div>
+        <div>
+          <div class="score-label">Лучший счёт</div>
+          <div id="final-best" class="score-val best-val">0</div>
+        </div>
+      </div>
+      <button id="restart-btn" class="btn-main">ИГРАТЬ СНОВА</button>
+    </div>
+  </div>
+
+  <!-- Экран паузы -->
+  <div id="pause-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 320px;">
+      <h1>ПАУЗА</h1>
+      <div class="subtitle">Игра приостановлена</div>
+      <button id="resume-btn" class="btn-main">ПРОДОЛЖИТЬ</button>
+    </div>
+  </div>
+
+<script>
+'use strict';
+
+/* --- URL ПАРАМЕТРЫ ДЛЯ ОТЛАДКИ --- */
+const urlParams = new URLSearchParams(window.location.search);
+const NO_AUDIO = urlParams.has('noaudio');
+const NO_AUTO_PAUSE = urlParams.has('noautopause');
+const NO_LOG = urlParams.has('nolog');
+function log(...args) { if (!NO_LOG) console.log(...args); }
+
+/* --- КОНСТАНТЫ И ПАРАМЕТРЫ МИРА --- */
+const GLOBE_RADIUS = 10.0;
+const BODY_RADIUS = 10.22;           // Единый радиус головы, траектории и сегментов (Ловушка 1)
+const SEGMENT_RADIUS = 0.28;
+const SEGMENT_SPACING = 0.36;
+const INITIAL_SEGMENTS = 14;
+const SEGMENTS_PER_APPLE = 3;
+const MAX_SEGMENTS = 420;
+
+/* --- ЗВУКОВАЯ ПОДСИСТЕМА (Web Audio API без внешних файлов) --- */
+class ChiptuneAudio {
+  constructor() {
+    this.ctx = null;
+    this.muted = localStorage.getItem('snake_muted') === 'true' || NO_AUDIO;
+    this.nextNoteTime = 0;
+    this.step = 0;
+    this.isPlayingMusic = false;
+
+    // A minor пентатоника
+    this.melody = [
+      69, 72, 76, 79,  76, 72, 69, 67,
+      69, 72, 76, 81,  79, 76, 72, 74,
+      72, 74, 76, 79,  81, 79, 76, 72,
+      69, 67, 69, 72,  69, 64, 67, 69
+    ];
+    this.bassline = [
+      45, 45, 57, 45,  41, 41, 53, 41,
+      48, 48, 60, 48,  43, 43, 55, 43
+    ];
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AudioContext();
+
+    // Мастер-шина с лёгким эхо (дилэем)
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = this.muted ? 0 : 0.45;
+
+    this.delayNode = this.ctx.createDelay();
+    this.delayNode.delayTime.value = 0.22;
+    this.delayFeedback = this.ctx.createGain();
+    this.delayFeedback.gain.value = 0.28;
+
+    this.delayNode.connect(this.delayFeedback);
+    this.delayFeedback.connect(this.delayNode);
+    this.delayNode.connect(this.masterGain);
+
+    this.masterGain.connect(this.ctx.destination);
+    this.startMusicScheduler();
+  }
+
+  setMuted(val) {
+    this.muted = val;
+    localStorage.setItem('snake_muted', val);
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(val ? 0 : 0.45, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  mtof(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  startMusicScheduler() {
+    if (this.schedulerTimer) return;
+    this.nextNoteTime = this.ctx.currentTime + 0.1;
+    this.schedulerTimer = setInterval(() => this.schedule(), 40);
+  }
+
+  schedule() {
+    if (!this.ctx || this.muted || !this.isPlayingMusic) return;
+    const lookahead = 0.15;
+    const tempo = 126;
+    const stepDuration = 60 / tempo / 4; // 16-е ноты
+
+    while (this.nextNoteTime < this.ctx.currentTime + lookahead) {
+      this.playStep(this.step, this.nextNoteTime);
+      this.step = (this.step + 1) % 64;
+      this.nextNoteTime += stepDuration;
+    }
+  }
+
+  playStep(step, time) {
+    // 1. Ударные
+    if (step % 8 === 0) this.synthKick(time);
+    if (step % 8 === 4) this.synthSnare(time);
+    if (step % 2 === 0) this.synthHihat(time, step % 4 === 2);
+
+    // 2. Бас (triangle)
+    const bNote = this.bassline[Math.floor(step / 2) % this.bassline.length];
+    if (step % 2 === 0) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(this.mtof(bNote), time);
+      gain.gain.setValueAtTime(0.35, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(time);
+      osc.stop(time + 0.2);
+    }
+
+    // 3. Лид (square)
+    if (step % 2 === 0 && Math.random() > 0.15) {
+      const mNote = this.melody[Math.floor(step / 2) % this.melody.length];
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(this.mtof(mNote), time);
+      gain.gain.setValueAtTime(0.12, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      gain.connect(this.delayNode);
+      osc.start(time);
+      osc.stop(time + 0.17);
+    }
+  }
+
+  synthKick(t) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.frequency.setValueAtTime(130, t);
+    osc.frequency.exponentialRampToValueAtTime(32, t + 0.1);
+    gain.gain.setValueAtTime(0.8, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.13);
+  }
+
+  synthSnare(t) {
+    // Белый шум для снейра
+    const bufSize = this.ctx.sampleRate * 0.1;
+    const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.3));
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 800;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.4, t);
+    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    noise.start(t);
+    noise.stop(t + 0.11);
+  }
+
+  synthHihat(t, open) {
+    const dur = open ? 0.08 : 0.03;
+    const bufSize = this.ctx.sampleRate * dur;
+    const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 6000;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(open ? 0.12 : 0.06, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(t);
+    src.stop(t + dur + 0.01);
+  }
+
+  // SFX
+  playEat(score) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const baseFreq = 480 + Math.min(score * 30, 800);
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc1.type = 'sine';
+    osc2.type = 'triangle';
+    osc1.frequency.setValueAtTime(baseFreq, t);
+    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 1.5, t + 0.1);
+    osc2.frequency.setValueAtTime(baseFreq * 1.5, t + 0.05);
+    osc2.frequency.exponentialRampToValueAtTime(baseFreq * 2.2, t + 0.18);
+
+    gain.gain.setValueAtTime(0.35, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+
+    osc1.connect(gain);
+    osc2.connect(gain);
+    gain.connect(this.masterGain);
+    osc1.start(t);
+    osc2.start(t);
+    osc1.stop(t + 0.23);
+    osc2.stop(t + 0.23);
+  }
+
+  playCrash() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(20, t + 0.4);
+
+    gain.gain.setValueAtTime(0.7, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.46);
+  }
+
+  playStart() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + idx * 0.08);
+      gain.gain.setValueAtTime(0.25, t + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.08 + 0.2);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t + idx * 0.08);
+      osc.stop(t + idx * 0.08 + 0.22);
+    });
+  }
+
+  playFanfare() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const notes = [587.33, 587.33, 587.33, 880.0];
+    const delays = [0, 0.1, 0.2, 0.35];
+    notes.forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, t + delays[i]);
+      gain.gain.setValueAtTime(0.2, t + delays[i]);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + delays[i] + (i === 3 ? 0.6 : 0.15));
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t + delays[i]);
+      osc.stop(t + delays[i] + 0.7);
+    });
+  }
+}
+
+const audio = new ChiptuneAudio();
+
+/* --- ГЕНЕРАЦИЯ ЗЕМНОГО ШАРА С НАСТОЯЩИМИ КОНТУРАМИ (БЕЗ ВНЕШНИХ ТЕКСТУР) --- */
+/*
+  Координаты ключевых материков в градусах долготы [-180, 180] и широты [-90, 90].
+  Отрисовываются на 2D Canvas с биомами, мелями, пустынями, лесами, льдами и bump-картой.
+*/
+const CONTINENTS = [
+  // Евразия
+  [
+    [-9, 36], [-9, 43], [-1, 44], [-4, 48], [2, 51], [8, 54], [10, 57], [12, 56], [19, 54],
+    [24, 60], [29, 60], [28, 70], [20, 71], [15, 68], [5, 62], [5, 58], [9, 54],
+    [30, 70], [45, 68], [60, 70], [75, 73], [95, 76], [105, 77], [130, 73], [155, 72], [170, 67], [190, 65],
+    [165, 55], [150, 46], [140, 48], [131, 43], [121, 39], [122, 30], [118, 24], [109, 18], [106, 10],
+    [100, 14], [103, 1], [98, 8], [91, 22], [88, 22], [80, 13], [77, 8], [73, 16], [68, 24],
+    [62, 25], [58, 24], [54, 17], [45, 12], [43, 12], [35, 27], [34, 31], [27, 37],
+    [24, 35], [22, 40], [16, 41], [15, 38], [12, 43], [9, 44], [3, 43], [0, 41], [-5, 36]
+  ],
+  // Африка
+  [
+    [-5, 36], [10, 37], [25, 32], [32, 31], [33, 28], [37, 22], [43, 12], [51, 11], [45, 3],
+    [40, -4], [35, -15], [32, -26], [28, -33], [19, -34], [17, -29], [12, -17], [9, 0],
+    [4, 5], [-7, 4], [-15, 11], [-17, 15], [-16, 21], [-11, 28], [-5, 36]
+  ],
+  // Северная Америка
+  [
+    [-168, 65], [-162, 60], [-152, 59], [-136, 58], [-124, 48], [-122, 37], [-115, 30],
+    [-110, 23], [-105, 20], [-97, 18], [-88, 15], [-83, 8], [-77, 8], [-82, 16], [-90, 21],
+    [-97, 26], [-82, 25], [-80, 25], [-81, 30], [-75, 35], [-70, 42], [-65, 44], [-60, 47],
+    [-55, 52], [-60, 60], [-65, 64], [-80, 62], [-85, 55], [-92, 53], [-94, 60], [-90, 67],
+    [-110, 69], [-130, 70], [-145, 70], [-160, 71], [-168, 65]
+  ],
+  // Южная Америка
+  [
+    [-77, 8], [-72, 11], [-61, 10], [-51, 0], [-35, -5], [-35, -10], [-38, -13], [-41, -21],
+    [-48, -26], [-53, -33], [-58, -38], [-66, -45], [-66, -55], [-74, -53], [-73, -42],
+    [-71, -30], [-76, -15], [-81, -5], [-79, 2], [-77, 8]
+  ],
+  // Австралия
+  [
+    [114, -22], [113, -26], [115, -34], [121, -34], [129, -32], [137, -35], [140, -38],
+    [148, -38], [153, -28], [150, -22], [145, -15], [142, -11], [136, -12], [131, -12],
+    [130, -17], [123, -16], [114, -22]
+  ],
+  // Антарктида
+  [
+    [-180, -68], [-140, -73], [-100, -72], [-64, -64], [-58, -63], [-55, -67], [-20, -70],
+    [20, -69], [60, -66], [100, -66], [140, -66], [170, -71], [180, -68], [180, -90], [-180, -90]
+  ],
+  // Гренландия
+  [
+    [-44, 60], [-35, 66], [-22, 70], [-18, 77], [-24, 82], [-40, 83], [-55, 82], [-58, 76],
+    [-50, 68], [-44, 60]
+  ],
+  // Великобритания
+  [
+    [-5, 50], [-1, 51], [1, 53], [-1, 56], [-3, 58], [-5, 58], [-4, 55], [-3, 53], [-5, 50]
+  ],
+  // Мадагаскар
+  [
+    [44, -13], [50, -15], [48, -25], [44, -25], [43, -21], [44, -13]
+  ],
+  // Япония
+  [
+    [130, 32], [133, 34], [136, 35], [140, 40], [142, 44], [144, 44], [141, 39], [136, 34], [130, 32]
+  ]
+];
+
+function generateEarthTextures() {
+  const W = 1024;
+  const H = 512;
+
+  // 1. Создаём маску суши
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = W;
+  maskCanvas.height = H;
+  const mctx = maskCanvas.getContext('2d');
+  mctx.fillStyle = '#000';
+  mctx.fillRect(0, 0, W, H);
+  mctx.fillStyle = '#fff';
+
+  function toX(lon) { return ((lon + 180) / 360) * W; }
+  function toY(lat) { return ((90 - lat) / 180) * H; }
+
+  CONTINENTS.forEach(poly => {
+    mctx.beginPath();
+    poly.forEach((pt, i) => {
+      const x = toX(pt[0]);
+      const y = toY(pt[1]);
+      if (i === 0) mctx.moveTo(x, y);
+      else mctx.lineTo(x, y);
+    });
+    mctx.closePath();
+    mctx.fill();
+  });
+
+  const maskData = mctx.getImageData(0, 0, W, H).data;
+
+  // 2. Цветовая карта (Альбедо) и карта высот/шероховатости
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = W;
+  colorCanvas.height = H;
+  const cctx = colorCanvas.getContext('2d');
+  const imgData = cctx.createImageData(W, H);
+  const data = imgData.data;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = W;
+  bumpCanvas.height = H;
+  const bctx = bumpCanvas.getContext('2d');
+  const bumpImg = bctx.createImageData(W, H);
+  const bdata = bumpImg.data;
+
+  // Псевдошум для деталей рельефа и вариации биомов
+  function pseudoNoise(x, y) {
+    const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  }
+  function smoothNoise(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const n00 = pseudoNoise(xi, yi);
+    const n10 = pseudoNoise(xi + 1, yi);
+    const n01 = pseudoNoise(xi, yi + 1);
+    const n11 = pseudoNoise(xi + 1, yi + 1);
+    const fx = xf * xf * (3 - 2 * xf);
+    const fy = yf * yf * (3 - 2 * yf);
+    return (n00 * (1 - fx) + n10 * fx) * (1 - fy) + (n01 * (1 - fx) + n11 * fx) * fy;
+  }
+
+  for (let y = 0; y < H; y++) {
+    const lat = 90 - (y / H) * 180;
+    const absLat = Math.abs(lat);
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) * 4;
+      const isLand = maskData[idx] > 120;
+      const lon = (x / W) * 360 - 180;
+
+      const n1 = smoothNoise(x * 0.04, y * 0.04);
+      const n2 = smoothNoise(x * 0.12, y * 0.12) * 0.5;
+      const detail = (n1 + n2) / 1.5;
+
+      let r = 0, g = 0, b = 0;
+      let bump = 128;
+
+      if (!isLand) {
+        // Океан: глубокая бездна + мель у берегов
+        let nearCoast = false;
+        // Быстрая проверка соседей
+        for (let dy = -2; dy <= 2 && !nearCoast; dy += 2) {
+          for (let dx = -2; dx <= 2 && !nearCoast; dx += 2) {
+            const ny = Math.max(0, Math.min(H - 1, y + dy));
+            const nx = (x + dx + W) % W;
+            if (maskData[(ny * W + nx) * 4] > 120) nearCoast = true;
+          }
+        }
+
+        if (nearCoast) {
+          // Шельф / бирюзовые отмели
+          r = 16 + detail * 10;
+          g = 95 + detail * 30;
+          b = 135 + detail * 35;
+        } else {
+          // Глубокий океан
+          r = 5 + detail * 5;
+          g = 18 + detail * 10;
+          b = 48 + detail * 15;
+        }
+
+        // Полярный морской лед у полюсов
+        if (absLat > 76) {
+          const iceF = (absLat - 76) / 14;
+          r = r * (1 - iceF) + 215 * iceF;
+          g = g * (1 - iceF) + 225 * iceF;
+          b = b * (1 - iceF) + 235 * iceF;
+          bump = 140;
+        }
+      } else {
+        // Суша: процедурные биомы по широте и рельефу
+        if (absLat > 68) {
+          // Полярный лёд и снежные шапки
+          r = 230 + detail * 25;
+          g = 235 + detail * 20;
+          b = 245 + detail * 10;
+          bump = 160 + detail * 30;
+        } else if (absLat > 55) {
+          // Тундра и тайга
+          r = 45 + detail * 20;
+          g = 68 + detail * 30;
+          b = 42 + detail * 15;
+          bump = 145 + detail * 40;
+        } else if (absLat > 34) {
+          // Умеренные леса и степи
+          r = 55 + detail * 35;
+          g = 105 + detail * 45;
+          b = 40 + detail * 20;
+          bump = 150 + detail * 50;
+        } else if (absLat > 15) {
+          // Пустыни (Сахара, Аравия, Австралия) vs саванна
+          const isSaharaArabia = (lon > -18 && lon < 58 && lat > 14 && lat < 34);
+          const isAusDesert = (lon > 115 && lon < 145 && lat < -18 && lat > -32);
+          if (isSaharaArabia || isAusDesert || detail > 0.6) {
+            // Золотые пески пустынь
+            r = 210 + detail * 35;
+            g = 165 + detail * 30;
+            b = 95 + detail * 20;
+            bump = 135 + detail * 25;
+          } else {
+            // Саванна / субтропики
+            r = 110 + detail * 30;
+            g = 135 + detail * 35;
+            b = 55 + detail * 20;
+            bump = 145 + detail * 40;
+          }
+        } else {
+          // Экваториальные джунгли (Амазонка, Конго, Индонезия)
+          r = 25 + detail * 20;
+          g = 80 + detail * 30;
+          b = 28 + detail * 15;
+          bump = 155 + detail * 60;
+        }
+
+        // Горные хребты с белыми шапками
+        if (detail > 0.72 && absLat < 68) {
+          r += 70; g += 70; b += 70;
+          bump += 55;
+        }
+      }
+
+      data[idx] = Math.min(255, r);
+      data[idx + 1] = Math.min(255, g);
+      data[idx + 2] = Math.min(255, b);
+      data[idx + 3] = 255;
+
+      bdata[idx] = bump;
+      bdata[idx + 1] = bump;
+      bdata[idx + 2] = bump;
+      bdata[idx + 3] = 255;
+    }
+  }
+
+  cctx.putImageData(imgData, 0, 0);
+  bctx.putImageData(bumpImg, 0, 0);
+
+  // Карта облаков
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 512;
+  cloudCanvas.height = 256;
+  const clCtx = cloudCanvas.getContext('2d');
+  const clImg = clCtx.createImageData(512, 256);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 512; x++) {
+      const idx = (y * 512 + x) * 4;
+      const n = smoothNoise(x * 0.03, y * 0.05) * 0.6 + smoothNoise(x * 0.07, y * 0.07) * 0.4;
+      const alpha = n > 0.52 ? (n - 0.52) * 450 : 0;
+      clImg.data[idx] = 255;
+      clImg.data[idx + 1] = 255;
+      clImg.data[idx + 2] = 255;
+      clImg.data[idx + 3] = Math.min(220, alpha);
+    }
+  }
+  clCtx.putImageData(clImg, 0, 0);
+
+  return {
+    diffuse: new THREE.CanvasTexture(colorCanvas),
+    bump: new THREE.CanvasTexture(bumpCanvas),
+    clouds: new THREE.CanvasTexture(cloudCanvas)
+  };
+}
+
+/* --- СЦЕНА THREE.JS И ОСВЕЩЕНИЕ --- */
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
+
+// Звёздный фон
+(function createStarfield() {
+  const count = 1200;
+  const geom = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  const cols = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const r = 260 + Math.random() * 80;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i * 3 + 2] = r * Math.cos(phi);
+
+    const b = 0.7 + Math.random() * 0.3;
+    cols[i * 3] = b * (0.8 + Math.random() * 0.2);
+    cols[i * 3 + 1] = b * (0.85 + Math.random() * 0.15);
+    cols[i * 3 + 2] = b;
+  }
+  geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geom.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const mat = new THREE.PointsMaterial({ size: 1.6, vertexColors: true, transparent: true, opacity: 0.85 });
+  scene.add(new THREE.Points(geom, mat));
+})();
+
+// Освещение (Солнце в космосе)
+const sunLight = new THREE.DirectionalLight(0xfff5ea, 1.4);
+sunLight.position.set(60, 30, 45);
+scene.add(sunLight);
+
+const ambientLight = new THREE.AmbientLight(0x1e293b, 0.5);
+scene.add(ambientLight);
+
+// Создание Земли
+const earthTex = generateEarthTextures();
+const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 64, 48);
+const earthMat = new THREE.MeshStandardMaterial({
+  map: earthTex.diffuse,
+  bumpMap: earthTex.bump,
+  bumpScale: 0.14,
+  roughness: 0.65,
+  metalness: 0.1
+});
+const earthMesh = new THREE.Mesh(earthGeo, earthMat);
+scene.add(earthMesh);
+
+// Облачный слой
+const cloudGeo = new THREE.SphereGeometry(GLOBE_RADIUS + 0.08, 48, 36);
+const cloudMat = new THREE.MeshStandardMaterial({
+  map: earthTex.clouds,
+  transparent: true,
+  opacity: 0.45,
+  blending: THREE.NormalBlending,
+  depthWrite: false
+});
+const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
+scene.add(cloudMesh);
+
+// Атмосферное гало (Fresnel glow)
+const atmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS + 0.35, 48, 36);
+const atmoMat = new THREE.ShaderMaterial({
+  vertexShader: `
+    varying vec3 vNormal;
+    varying vec3 vViewDir;
+    void main() {
+      vNormal = normalize(normalMatrix * normal);
+      vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+      vViewDir = normalize(-mvPos.xyz);
+      gl_Position = projectionMatrix * mvPos;
+    }
+  `,
+  fragmentShader: `
+    varying vec3 vNormal;
+    varying vec3 vViewDir;
+    void main() {
+      float intensity = pow(1.0 - max(dot(vNormal, vViewDir), 0.0), 3.0);
+      gl_FragColor = vec4(0.22, 0.65, 1.0, intensity * 0.7);
+    }
+  `,
+  blending: THREE.AdditiveBlending,
+  side: THREE.BackSide,
+  transparent: true,
+  depthWrite: false
+});
+const atmoMesh = new THREE.Mesh(atmoGeo, atmoMat);
+scene.add(atmoMesh);
+
+/* --- МОДЕЛЬ ЯБЛОКА (СОЧНАЯ 3D МОДЕЛЬ С ВЕТОЧКОЙ И ЛИСТИКОМ) --- */
+const appleGroup = new THREE.Group();
+scene.add(appleGroup);
+
+(function buildAppleModel() {
+  // Тело яблока
+  const bodyGeo = new THREE.SphereGeometry(0.38, 20, 16);
+  // Деформируем геометрию для узнаваемой яблочной формы (ямка сверху и сужение снизу)
+  const p = bodyGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let y = p.getY(i);
+    let x = p.getX(i);
+    let z = p.getZ(i);
+    if (y > 0) y *= 0.88; // ямка под плодоножку
+    if (y < 0) {
+      x *= (1.0 + y * 0.4);
+      z *= (1.0 + y * 0.4);
+    }
+    p.setXYZ(i, x, y, z);
+  }
+  bodyGeo.computeVertexNormals();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    roughness: 0.25,
+    metalness: 0.1,
+    emissive: 0x550a0a
+  });
+  const appleBody = new THREE.Mesh(bodyGeo, bodyMat);
+  appleGroup.add(appleBody);
+
+  // Веточка (плодоножка)
+  const stemGeo = new THREE.CylinderGeometry(0.02, 0.025, 0.22, 6);
+  stemGeo.translate(0, 0.11, 0);
+  stemGeo.rotateZ(-0.25);
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.8 });
+  const stemMesh = new THREE.Mesh(stemGeo, stemMat);
+  stemMesh.position.set(0, 0.26, 0);
+  appleGroup.add(stemMesh);
+
+  // Зелёный листик
+  const leafGeo = new THREE.ConeGeometry(0.09, 0.25, 5);
+  leafGeo.scale(1, 0.2, 1);
+  leafGeo.rotateZ(1.1);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.35, side: THREE.DoubleSide });
+  const leafMesh = new THREE.Mesh(leafGeo, leafMat);
+  leafMesh.position.set(0.08, 0.35, 0);
+  appleGroup.add(leafMesh);
+})();
+
+// Точечный свет яблока
+const appleLight = new THREE.PointLight(0xff3333, 2.0, 4.5);
+scene.add(appleLight);
+
+// Кольцо-вспышка при съедании
+const eatRingGeo = new THREE.RingGeometry(0.1, 0.25, 24);
+const eatRingMat = new THREE.MeshBasicMaterial({ color: 0xffe066, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+const eatRingMesh = new THREE.Mesh(eatRingGeo, eatRingMat);
+scene.add(eatRingMesh);
+let eatRingAnim = { active: false, time: 0, pos: new THREE.Vector3(), normal: new THREE.Vector3() };
+
+/* --- МОДЕЛЬ ГОЛОВЫ ЗМЕЙКИ --- */
+const headGroup = new THREE.Group();
+scene.add(headGroup);
+
+(function buildHeadModel() {
+  // Череп змеи
+  const skullGeo = new THREE.SphereGeometry(0.38, 16, 14);
+  skullGeo.scale(0.9, 0.65, 1.25);
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    roughness: 0.3,
+    metalness: 0.15,
+    emissive: 0x064e3b,
+    emissiveIntensity: 0.4
+  });
+  const skullMesh = new THREE.Mesh(skullGeo, headMat);
+  headGroup.add(skullMesh);
+
+  // Глаза с чёрными зрачками
+  const eyeGeo = new THREE.SphereGeometry(0.09, 10, 8);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1 });
+  const pupilGeo = new THREE.SphereGeometry(0.05, 8, 6);
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+
+  [-1, 1].forEach(side => {
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(side * 0.22, 0.12, 0.16);
+    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+    pupil.position.set(side * 0.03, 0.02, 0.06);
+    eye.add(pupil);
+    headGroup.add(eye);
+  });
+})();
+
+/* --- ТЕЛО ЗМЕЙКИ (ЕДИНЫЙ InstancedMesh) --- */
+const bodySegGeo = new THREE.IcosahedronGeometry(SEGMENT_RADIUS, 2);
+const bodySegMat = new THREE.MeshStandardMaterial({
+  roughness: 0.4,
+  metalness: 0.2
+});
+const bodyMesh = new THREE.InstancedMesh(bodySegGeo, bodySegMat, MAX_SEGMENTS);
+bodyMesh.frustumCulled = false; // Ловушка 3
+bodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(bodyMesh);
+
+/* --- СОСТОЯНИЕ ЗМЕЙКИ И ДВИЖЕНИЕ --- */
+// Выделенные векторы для предотвращения порчи вычислений (Ловушка 2)
+const vHeadPos = new THREE.Vector3();
+const vHeadNormal = new THREE.Vector3();
+const vHeadTangent = new THREE.Vector3();
+const vHeadSide = new THREE.Vector3();
+
+const vApplePos = new THREE.Vector3();
+const vAppleNormal = new THREE.Vector3();
+
+let snakeHistory = []; // Массив Vector3 на радиусе BODY_RADIUS
+let currentLength = INITIAL_SEGMENTS;
+let targetLength = INITIAL_SEGMENTS;
+
+let speed = 3.4;
+let baseSpeed = 3.4;
+let turnRate = 0;
+let bankAngle = 0;
+
+let score = 0;
+let bestScore = parseInt(localStorage.getItem('snake_globe_record') || '0', 10);
+document.getElementById('best-display').textContent = bestScore;
+
+// Старт над сушей в средних широтах (Европа/Германия: 48°N, 11°E — безопасная зеленая зона, не ледяная шапка)
+function initStartPosition() {
+  const lat = 48.0 * (Math.PI / 180);
+  const lon = 11.5 * (Math.PI / 180);
+
+  vHeadNormal.set(
+    Math.cos(lat) * Math.sin(lon),
+    Math.sin(lat),
+    Math.cos(lat) * Math.cos(lon)
+  ).normalize();
+
+  vHeadPos.copy(vHeadNormal).multiplyScalar(BODY_RADIUS);
+
+  // Направление на восток
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  vHeadTangent.crossVectors(worldUp, vHeadNormal).normalize();
+  if (vHeadTangent.lengthSq() < 0.01) vHeadTangent.set(1, 0, 0);
+
+  vHeadSide.crossVectors(vHeadNormal, vHeadTangent).normalize();
+
+  // Заполняем историю назад по геодезической
+  snakeHistory = [];
+  const startP = vHeadPos.clone();
+  for (let i = 0; i <= MAX_SEGMENTS * 3; i++) {
+    const backNormal = vHeadNormal.clone().applyAxisAngle(vHeadSide, - (i * 0.035) / BODY_RADIUS).normalize();
+    snakeHistory.push(backNormal.multiplyScalar(BODY_RADIUS));
+  }
+}
+
+/* --- СПАВН ЯБЛОКА (ДАЛЕКО ОТ ГОЛОВЫ И ТЕЛА) --- */
+function spawnApple() {
+  let attempts = 0;
+  let candidate = new THREE.Vector3();
+  let bestCandidate = null;
+  let maxMinDist = -1;
+
+  while (attempts < 25) {
+    attempts++;
+    // Случайная точка на сфере
+    const u = Math.random() * 2 - 1;
+    const phi = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(1 - u * u);
+    candidate.set(r * Math.cos(phi), u, r * Math.sin(phi)).normalize();
+
+    // Расстояние до головы
+    const headDist = candidate.distanceTo(vHeadNormal);
+    if (headDist < 0.9) continue; // не ближе ~50 градусов
+
+    // Минимальное расстояние до сегментов тела
+    let minBodyDist = 999;
+    for (let i = 0; i < currentLength; i++) {
+      const segP = snakeHistory[i * 2] || vHeadPos;
+      const d = candidate.distanceTo(segP.clone().normalize());
+      if (d < minBodyDist) minBodyDist = d;
+    }
+
+    if (minBodyDist > maxMinDist) {
+      maxMinDist = minBodyDist;
+      bestCandidate = candidate.clone();
+      if (minBodyDist > 1.2) break; // Отличная позиция
+    }
+  }
+
+  vAppleNormal.copy(bestCandidate || candidate);
+  vApplePos.copy(vAppleNormal).multiplyScalar(BODY_RADIUS);
+
+  appleGroup.position.copy(vApplePos);
+  // Ориентируем верхушку яблока вдоль нормали сферы
+  appleGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vAppleNormal);
+
+  appleLight.position.copy(vApplePos).addScaledVector(vAppleNormal, 0.5);
+}
+
+/* --- УПРАВЛЕНИЕ И КЛАВИАТУРА --- */
+const keys = { left: false, right: false, up: false, down: false };
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+
+  if (e.code === 'KeyP') togglePause();
+  if (e.code === 'KeyM') toggleMute();
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+});
+
+// Экранные сенсорные кнопки
+function setupTouch(id, key) {
+  const el = document.getElementById(id);
+  const onDown = (e) => { e.preventDefault(); keys[key] = true; el.classList.add('pressed'); audio.init(); };
+  const onUp = (e) => { e.preventDefault(); keys[key] = false; el.classList.remove('pressed'); };
+  el.addEventListener('pointerdown', onDown);
+  el.addEventListener('pointerup', onUp);
+  el.addEventListener('pointerleave', onUp);
+  el.addEventListener('pointercancel', onUp);
+}
+setupTouch('btn-left', 'left');
+setupTouch('btn-right', 'right');
+setupTouch('btn-up', 'up');
+setupTouch('btn-down', 'down');
+
+/* --- СОСТОЯНИЯ ИГРЫ --- */
+const STATE_MENU = 0;
+const STATE_PLAYING = 1;
+const STATE_PAUSED = 2;
+const STATE_GAMEOVER = 3;
+let gameState = STATE_MENU;
+
+function startGame() {
+  audio.init();
+  audio.isPlayingMusic = true;
+  audio.playStart();
+
+  score = 0;
+  baseSpeed = 3.4;
+  speed = baseSpeed;
+  currentLength = INITIAL_SEGMENTS;
+  targetLength = INITIAL_SEGMENTS;
+
+  initStartPosition();
+  spawnApple();
+
+  document.getElementById('score-display').textContent = '0';
+  document.getElementById('start-modal').classList.remove('active');
+  document.getElementById('over-modal').classList.remove('active');
+  document.getElementById('pause-modal').classList.remove('active');
+
+  // Плавный подлёт камеры к змейке
+  camFollowDist = 18.0;
+  gameState = STATE_PLAYING;
+}
+
+function gameOver() {
+  gameState = STATE_GAMEOVER;
+  audio.isPlayingMusic = false;
+  audio.playCrash();
+
+  // Красная вспышка и тряска
+  const flash = document.getElementById('flash-overlay');
+  flash.style.opacity = '0.75';
+  setTimeout(() => { flash.style.opacity = '0'; }, 180);
+  shakeTime = 0.45;
+
+  const isNewRecord = score > bestScore;
+  if (isNewRecord) {
+    bestScore = score;
+    localStorage.setItem('snake_globe_record', bestScore);
+    document.getElementById('best-display').textContent = bestScore;
+    setTimeout(() => audio.playFanfare(), 300);
+  }
+
+  document.getElementById('final-score').textContent = score;
+  document.getElementById('final-best').textContent = bestScore;
+  document.getElementById('new-record-tag').style.display = isNewRecord ? 'inline-block' : 'none';
+
+  setTimeout(() => {
+    document.getElementById('over-modal').classList.add('active');
+  }, 450);
+}
+
+function togglePause() {
+  if (gameState !== STATE_PLAYING && gameState !== STATE_PAUSED) return;
+  if (gameState === STATE_PLAYING) {
+    gameState = STATE_PAUSED;
+    audio.isPlayingMusic = false;
+    document.getElementById('pause-modal').classList.add('active');
+  } else {
+    gameState = STATE_PLAYING;
+    audio.isPlayingMusic = true;
+    document.getElementById('pause-modal').classList.remove('active');
+  }
+}
+
+function toggleMute() {
+  audio.init();
+  const next = !audio.muted;
+  audio.setMuted(next);
+  document.getElementById('sound-btn').textContent = next ? '🔇' : '🔊';
+}
+
+document.getElementById('start-btn').onclick = startGame;
+document.getElementById('restart-btn').onclick = startGame;
+document.getElementById('resume-btn').onclick = togglePause;
+document.getElementById('pause-btn').onclick = togglePause;
+document.getElementById('sound-btn').onclick = toggleMute;
+if (audio.muted) document.getElementById('sound-btn').textContent = '🔇';
+
+// Автопауза при потере фокуса
+window.addEventListener('blur', () => {
+  if (!NO_AUTO_PAUSE && gameState === STATE_PLAYING) togglePause();
+});
+
+/* --- КАМЕРА И ТРЕКИНГ --- */
+const camPos = new THREE.Vector3(0, 0, 32);
+const camLook = new THREE.Vector3(0, 0, 0);
+const camUp = new THREE.Vector3(0, 1, 0);
+let camFollowDist = 18.0;
+let shakeTime = 0;
+let orbitAngle = 0;
+
+/* --- ИГРОВОЙ ЦИКЛ (PHYSICS & RENDER) --- */
+let lastTimestamp = performance.now();
+const arrowPointer = document.getElementById('apple-pointer');
+const speedBar = document.getElementById('speed-bar');
+
+function animate(now) {
+  requestAnimationFrame(animate);
+
+  let dt = (now - lastTimestamp) / 1000;
+  lastTimestamp = now;
+  // Ловушка 3: клэмпинг dt от скачков при лагах и сворачивании
+  dt = Math.min(dt, 0.05);
+
+  // Вращение облаков
+  cloudMesh.rotation.y += 0.0003;
+
+  if (gameState === STATE_PLAYING) {
+    /* 1. СКОРОСТЬ И РАЗГОН (W/S) */
+    baseSpeed = Math.min(7.4, 3.4 + 0.13 * score);
+    const maxBoost = Math.min(11.0, baseSpeed * 1.6);
+    let targetSpeed = baseSpeed;
+
+    if (keys.up) targetSpeed = maxBoost;
+    if (keys.down) targetSpeed = baseSpeed; // скорость никогда не ниже базовой
+
+    // Плавный разгон с инерцией ~0.3 с
+    const lerpFactor = 1 - Math.exp(-dt / 0.3);
+    speed += (targetSpeed - speed) * lerpFactor;
+
+    // Индикатор скорости в HUD
+    const speedRatio = Math.max(0, Math.min(1, (speed - 3.4) / (11.0 - 3.4)));
+    speedBar.style.width = (speedRatio * 100) + '%';
+
+    // FOV камеры расширяется при форсаже (ощущение скорости)
+    const targetFov = 55 + (speedRatio * 10);
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 4));
+    camera.updateProjectionMatrix();
+
+    /* 2. НАПРАВЛЕНИЕ ПОВОРОТА (КРИТИЧНОЕ ТРЕБОВАНИЕ!)
+       Поворот вокруг normal на угол > 0 — это поворот ВЛЕВО.
+       Следовательно:
+         клавиши → / D дают ОТРИЦАТЕЛЬНЫЙ прирост угла (вправо на экране),
+         клавиши ← / A дают ПОЛОЖИТЕЛЬНЫЙ (влево).
+    */
+    let steerInput = 0;
+    if (keys.left) steerInput += 1;   // Влево -> +
+    if (keys.right) steerInput -= 1;  // Вправо -> -
+
+    // Минимальный радиус разворота гарантированно превышает диаметр тела
+    const maxSafeTurnRate = speed / (SEGMENT_RADIUS * 2.5);
+    const targetTurnRate = steerInput * Math.min(3.2, maxSafeTurnRate);
+    turnRate += (targetTurnRate - turnRate) * (1 - Math.exp(-dt * 12));
+
+    // Крен головы (banking) в сторону поворота
+    const targetBank = -steerInput * 0.4;
+    bankAngle += (targetBank - bankAngle) * (1 - Math.exp(-dt * 8));
+
+    // Поворачиваем касательный вектор vHeadTangent вокруг нормали vHeadNormal
+    if (Math.abs(turnRate) > 0.001) {
+      vHeadTangent.applyAxisAngle(vHeadNormal, turnRate * dt).normalize();
+      // Ортогонализация для исключения дрейфа
+      vHeadTangent.sub(vHeadNormal.clone().multiplyScalar(vHeadTangent.dot(vHeadNormal))).normalize();
+    }
+
+    /* 3. ГЕОДЕЗИЧЕСКИЙ ШАГ ПО СФЕРЕ (АНАЛИТИЧЕСКИЙ, БЕЗ ДРЕЙФА) */
+    const stepDistance = speed * dt;
+    const stepAngle = stepDistance / BODY_RADIUS;
+
+    // Вращение позиции вдоль дуги большого круга
+    const cosA = Math.cos(stepAngle);
+    const sinA = Math.sin(stepAngle);
+
+    const oldNormal = vHeadNormal.clone();
+    vHeadNormal.copy(oldNormal).multiplyScalar(cosA).addScaledVector(vHeadTangent, sinA).normalize();
+    vHeadTangent.copy(vHeadTangent).multiplyScalar(cosA).addScaledVector(oldNormal, -sinA).normalize();
+    vHeadSide.crossVectors(vHeadNormal, vHeadTangent).normalize();
+
+    vHeadPos.copy(vHeadNormal).multiplyScalar(BODY_RADIUS);
+
+    /* 4. ЗАПИСЬ ТРАЕКТОРИИ (Ловушка 1: запись ровно на BODY_RADIUS) */
+    const lastSaved = snakeHistory[0];
+    if (lastSaved.distanceTo(vHeadPos) >= 0.045) {
+      // Страховка: жесткий лимит вставок за кадр
+      snakeHistory.unshift(vHeadPos.clone());
+      const maxKeep = Math.ceil((MAX_SEGMENTS + 10) * (SEGMENT_SPACING / 0.045));
+      if (snakeHistory.length > maxKeep) snakeHistory.length = maxKeep;
+    }
+
+    /* 5. ПОЗИЦИОНИРОВАНИЕ И БАНКИНГ ГОЛОВЫ */
+    headGroup.position.copy(vHeadPos);
+    // Матрица ориентации головы
+    const mHead = new THREE.Matrix4();
+    const vTiltedNormal = vHeadNormal.clone().applyAxisAngle(vHeadTangent, bankAngle);
+    const vTiltedSide = vHeadSide.clone().applyAxisAngle(vHeadTangent, bankAngle);
+    mHead.makeBasis(vTiltedSide, vTiltedNormal, vHeadTangent);
+    headGroup.quaternion.setFromRotationMatrix(mHead);
+
+    /* 6. ОБНОВЛЕНИЕ ТЕЛА ЗМЕЙКИ (InstancedMesh) */
+    if (currentLength < targetLength) {
+      currentLength = Math.min(targetLength, currentLength + dt * 6.0);
+    }
+    const renderSegCount = Math.floor(currentLength);
+
+    const dummyMatrix = new THREE.Matrix4();
+    const segPos = new THREE.Vector3();
+    const segDir = new THREE.Vector3();
+    const segUp = new THREE.Vector3();
+    const segSide = new THREE.Vector3();
+    const colorA = new THREE.Color(0x10b981); // Изумрудный
+    const colorB = new THREE.Color(0x06b6d4); // Бирюзовый
+    const colorC = new THREE.Color(0xf59e0b); // Янтарный кончик хвоста
+
+    // Вычисляем позиции сегментов по записанной траектории
+    const segPositions = [];
+    let histIdx = 0;
+    let accumulatedDist = 0;
+
+    for (let i = 1; i <= renderSegCount; i++) {
+      const targetDist = i * SEGMENT_SPACING;
+
+      while (histIdx < snakeHistory.length - 1 && accumulatedDist < targetDist) {
+        const d = snakeHistory[histIdx].distanceTo(snakeHistory[histIdx + 1]);
+        if (accumulatedDist + d >= targetDist) {
+          const alpha = (targetDist - accumulatedDist) / d;
+          segPos.lerpVectors(snakeHistory[histIdx], snakeHistory[histIdx + 1], alpha);
+          segPos.normalize().multiplyScalar(BODY_RADIUS); // строго на радиусе тела
+          break;
+        }
+        accumulatedDist += d;
+        histIdx++;
+      }
+      segPositions.push(segPos.clone());
+
+      // Сужение к хвосту
+      const tProgress = i / renderSegCount;
+      const taper = Math.max(0.28, 1.0 - Math.pow(tProgress, 1.4) * 0.72);
+      const scale = SEGMENT_RADIUS * 2 * taper;
+
+      // Ориентация сегмента
+      segUp.copy(segPos).normalize();
+      const prevPt = (i === 1) ? vHeadPos : segPositions[i - 2];
+      segDir.subVectors(prevPt, segPos).normalize();
+      segSide.crossVectors(segUp, segDir).normalize();
+      dummyMatrix.makeBasis(segSide, segUp, segDir);
+      dummyMatrix.setPosition(segPos);
+      dummyMatrix.scale(new THREE.Vector3(scale, scale, scale));
+
+      bodyMesh.setMatrixAt(i - 1, dummyMatrix);
+
+      // Градиент цвета вдоль тела
+      let segColor;
+      if (tProgress < 0.6) {
+        segColor = colorA.clone().lerp(colorB, tProgress / 0.6);
+      } else {
+        segColor = colorB.clone().lerp(colorC, (tProgress - 0.6) / 0.4);
+      }
+      bodyMesh.setColorAt(i - 1, segColor);
+    }
+
+    bodyMesh.count = renderSegCount;
+    bodyMesh.instanceMatrix.needsUpdate = true;
+    if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
+
+    /* 7. ПРОВЕРКА СТОЛКНОВЕНИЯ С ТЕЛОМ (после 6 сегмента милосердия) */
+    const headRadiusHit = SEGMENT_RADIUS * 0.75;
+    for (let i = 6; i < segPositions.length; i++) {
+      if (vHeadPos.distanceTo(segPositions[i]) < (headRadiusHit + SEGMENT_RADIUS * 0.65)) {
+        gameOver();
+        break;
+      }
+    }
+
+    /* 8. СЪЕДАНИЕ ЯБЛОКА */
+    const distToApple = vHeadPos.distanceTo(vApplePos);
+    if (distToApple < (SEGMENT_RADIUS + 0.45)) {
+      score++;
+      document.getElementById('score-display').textContent = score;
+      audio.playEat(score);
+
+      // +3 сегмента за яблоко
+      targetLength = Math.min(MAX_SEGMENTS, targetLength + SEGMENTS_PER_APPLE);
+
+      // Текущая скорость подтягивается к новой базе (разгон не сбрасывается)
+      const newBase = Math.min(7.4, 3.4 + 0.13 * score);
+      speed = Math.max(speed, newBase);
+
+      // Эффект расширяющегося кольца
+      eatRingAnim.active = true;
+      eatRingAnim.time = 0;
+      eatRingAnim.pos.copy(vApplePos);
+      eatRingAnim.normal.copy(vAppleNormal);
+      eatRingMesh.position.copy(vApplePos);
+      eatRingMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), vAppleNormal);
+
+      spawnApple();
+    }
+
+    /* 9. АНИМАЦИЯ ЯБЛОКА */
+    const applePulse = 1.0 + 0.08 * Math.sin(now * 0.006);
+    appleGroup.scale.set(applePulse, applePulse, applePulse);
+
+    if (eatRingAnim.active) {
+      eatRingAnim.time += dt;
+      const ringT = eatRingAnim.time / 0.45;
+      if (ringT >= 1.0) {
+        eatRingAnim.active = false;
+        eatRingMat.opacity = 0;
+      } else {
+        const ringScale = 1.0 + ringT * 4.5;
+        eatRingMesh.scale.set(ringScale, ringScale, ringScale);
+        eatRingMat.opacity = (1.0 - ringT) * 0.9;
+      }
+    }
+
+    /* 10. КАМЕРА «ИЗ-ЗА СПИНЫ» С ПЛАВНЫМ ДЕМПФИРОВАНИЕМ */
+    camFollowDist += (0 - camFollowDist) * (1 - Math.exp(-dt * 2.5)); // подлет на старте
+    const idealBack = 4.2 + camFollowDist;
+    const idealUp = 2.6 + (camFollowDist * 0.35);
+
+    const targetCamPos = vHeadPos.clone()
+      .addScaledVector(vHeadTangent, -idealBack)
+      .addScaledVector(vHeadNormal, idealUp);
+    const targetLookAt = vHeadPos.clone().addScaledVector(vHeadTangent, 1.4);
+
+    camPos.lerp(targetCamPos, 1 - Math.exp(-dt * 9));
+    camLook.lerp(targetLookAt, 1 - Math.exp(-dt * 12));
+    camUp.lerp(vHeadNormal, 1 - Math.exp(-dt * 8));
+
+  } else {
+    // В стартовом меню или на экране Game Over — медитативный облёт планеты
+    orbitAngle += dt * 0.18;
+    const orbitR = 25.0;
+    const oX = Math.cos(orbitAngle) * orbitR;
+    const oZ = Math.sin(orbitAngle) * orbitR;
+    const oY = 7.0 + Math.sin(orbitAngle * 0.7) * 3.0;
+
+    camPos.lerp(new THREE.Vector3(oX, oY, oZ), 1 - Math.exp(-dt * 3));
+    camLook.lerp(new THREE.Vector3(0, 0, 0), 1 - Math.exp(-dt * 3));
+    camUp.lerp(new THREE.Vector3(0, 1, 0), 1 - Math.exp(-dt * 3));
+
+    // Скрываем стрелку на яблоко в меню
+    arrowPointer.style.display = 'none';
+  }
+
+  // Тряска камеры при смерти
+  if (shakeTime > 0) {
+    shakeTime -= dt;
+    const sMag = (shakeTime / 0.45) * 0.35;
+    camPos.add(new THREE.Vector3(
+      (Math.random() * 2 - 1) * sMag,
+      (Math.random() * 2 - 1) * sMag,
+      (Math.random() * 2 - 1) * sMag
+    ));
+  }
+
+  camera.position.copy(camPos);
+  camera.up.copy(camUp);
+  camera.lookAt(camLook);
+
+  /* 11. УКАЗАТЕЛЬ НА ЯБЛОКО (СТРЕЛКА ➤ НА КРАЮ ЭКРАНА) */
+  if (gameState === STATE_PLAYING) {
+    const camDistance = camera.position.length();
+    // Горизонт: угол arccos(R / d_cam)
+    const horizonAngle = Math.acos(Math.min(1.0, GLOBE_RADIUS / camDistance));
+    const camDir = camera.position.clone().normalize();
+    const appleDir = vApplePos.clone().normalize();
+    const angleToApple = Math.acos(Math.max(-1.0, Math.min(1.0, camDir.dot(appleDir))));
+
+    const isBehindHorizon = angleToApple > (horizonAngle - 0.05);
+
+    // Проекция яблока на экран
+    const proj = vApplePos.clone().project(camera);
+    const isInFront = proj.z < 1.0;
+    const onScreen = isInFront && Math.abs(proj.x) < 0.88 && Math.abs(proj.y) < 0.88;
+
+    if (isBehindHorizon || !onScreen) {
+      arrowPointer.style.display = 'block';
+
+      // Экранный вектор из центра
+      let sx = proj.x;
+      let sy = proj.y;
+      if (!isInFront) {
+        sx = -sx;
+        sy = -sy;
+      }
+      const len = Math.hypot(sx, sy) || 1;
+      const nx = sx / len;
+      const ny = sy / len;
+
+      const halfW = window.innerWidth * 0.5;
+      const halfH = window.innerHeight * 0.5;
+      const pad = 42;
+
+      // Пересечение луча с границами экрана
+      const scaleX = (halfW - pad) / Math.abs(nx || 0.001);
+      const scaleY = (halfH - pad) / Math.abs(ny || 0.001);
+      const edgeDist = Math.min(scaleX, scaleY);
+
+      const screenX = halfW + nx * edgeDist;
+      const screenY = halfH - ny * edgeDist;
+
+      // Угол поворота стрелки (в радианах, по часовой стрелке от верха)
+      const angleRad = Math.atan2(nx, ny);
+
+      arrowPointer.style.left = screenX + 'px';
+      arrowPointer.style.top = screenY + 'px';
+      arrowPointer.style.transform = `translate(-50%, -50%) rotate(${angleRad}rad)`;
+    } else {
+      arrowPointer.style.display = 'none';
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+// Запуск после готовности документа
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Инициализация при загрузке страницы
+initStartPosition();
+spawnApple();
+requestAnimationFrame(animate);
+
+// Первичная активация звука по клику в любом месте страницы
+window.addEventListener('pointerdown', () => audio.init(), { once: true });
+</script>
+</body>
+</html>

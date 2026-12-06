@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>serjio256 — HTML-игры и 3D-ролики</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%230b1324'/><circle cx='32' cy='32' r='18' fill='none' stroke='%236ee7ff' stroke-width='4'/><polygon points='27,23 44,32 27,41' fill='%23ffb86b'/></svg>">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b14;
+      --surface: #0f1729;
+      --surface-hover: #152038;
+      --border: rgba(148, 184, 255, 0.14);
+      --border-strong: rgba(148, 184, 255, 0.34);
+      --text: #eef4ff;
+      --muted: #93a6c3;
+      --accent: #6ee7ff;
+      --warm: #ffb86b;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 480px at 12% -10%, rgba(110, 231, 255, 0.12), transparent 65%),
+        radial-gradient(800px 460px at 88% -5%, rgba(255, 184, 107, 0.10), transparent 60%),
+        var(--bg);
+      line-height: 1.45;
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 40px 22px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 32px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand h1 span {
+      background: linear-gradient(90deg, var(--accent), var(--warm));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .brand p {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 560px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .filters {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: 12px;
+      background: rgba(15, 23, 41, 0.9);
+      border: 1px solid var(--border);
+      gap: 4px;
+    }
+
+    .filter-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .filter-btn:hover { color: var(--text); }
+    .filter-btn.active {
+      background: rgba(110, 231, 255, 0.15);
+      color: var(--text);
+    }
+
+    .search {
+      background: rgba(15, 23, 41, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      width: 220px;
+      outline: none;
+      transition: border-color 0.18s ease;
+    }
+
+    .search::placeholder { color: var(--muted); }
+    .search:focus { border-color: var(--accent); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 22px;
+    }
+
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      text-decoration: none;
+      color: inherit;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+    }
+
+    .card:hover,
+    .card:focus-visible {
+      transform: translateY(-5px);
+      background: var(--surface-hover);
+      border-color: var(--card-accent, var(--border-strong));
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      outline: none;
+    }
+
+    .thumb {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #050912;
+      overflow: hidden;
+    }
+
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+
+    .card:hover .thumb img {
+      transform: scale(1.04);
+    }
+
+    .thumb::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(7, 11, 20, 0.05) 40%, rgba(7, 11, 20, 0.72) 100%);
+      pointer-events: none;
+    }
+
+    .badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 2;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(7, 11, 20, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      color: var(--card-accent, var(--accent));
+    }
+
+    .play-pill {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #060a12;
+      background: var(--card-accent, var(--accent));
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      transition: transform 0.2s ease;
+    }
+
+    .card:hover .play-pill {
+      transform: scale(1.05);
+    }
+
+    .body {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .body h2 {
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .body p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 56px 20px;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    footer {
+      margin-top: 44px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    footer a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1><span>serjio256</span> · Игры и 3D-ролики</h1>
+        <p>Интерактивные HTML5-игры и космические 3D-визуализации. Нажмите на карточку, чтобы открыть проект прямо в браузере.</p>
+      </div>
+      <div class="controls">
+        <div class="filters" role="tablist" aria-label="Фильтр проектов">
+          <button class="filter-btn active" data-filter="all" type="button">Все</button>
+          <button class="filter-btn" data-filter="game" type="button">Игры</button>
+          <button class="filter-btn" data-filter="video" type="button">Ролики</button>
+        </div>
+        <input class="search" id="search" type="search" placeholder="Поиск по названию…" aria-label="Поиск по названию">
+      </div>
+    </header>
+
+    <main class="grid" id="grid" aria-live="polite"></main>
+
+    <footer>
+      <span id="counter"></span>
+      <a href="https://github.com/serjio256/serjio256.github.io" target="_blank" rel="noopener">GitHub-репозиторий</a>
+    </footer>
+  </div>
+
+  <script src="./projects.js"></script>
+  <script>
+    const projects = Array.isArray(window.PROJECTS) ? window.PROJECTS : [];
+    const grid = document.getElementById('grid');
+    const searchInput = document.getElementById('search');
+    const counter = document.getElementById('counter');
+    const filterButtons = [...document.querySelectorAll('.filter-btn')];
+
+    let activeFilter = 'all';
+
+    function render() {
+      const q = searchInput.value.trim().toLowerCase();
+      const visible = projects.filter((p) => {
+        if (activeFilter !== 'all' && p.type !== activeFilter) return false;
+        if (!q) return true;
+        return (p.title + ' ' + p.description + ' ' + p.tag).toLowerCase().includes(q);
+      });
+
+      grid.innerHTML = '';
+      if (!visible.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'Ничего не найдено. Попробуйте изменить фильтр или запрос.';
+        grid.appendChild(empty);
+      } else {
+        for (const p of visible) {
+          const card = document.createElement('a');
+          card.className = 'card';
+          card.href = p.href;
+          if (p.accent) card.style.setProperty('--card-accent', p.accent);
+
+          const thumb = document.createElement('div');
+          thumb.className = 'thumb';
+
+          const img = document.createElement('img');
+          img.src = p.cover;
+          img.alt = p.title;
+          img.loading = 'lazy';
+          thumb.appendChild(img);
+
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = p.tag;
+          thumb.appendChild(badge);
+
+          const pill = document.createElement('span');
+          pill.className = 'play-pill';
+          pill.textContent = p.type === 'video' ? '▶ Смотреть' : '▶ Играть';
+          thumb.appendChild(pill);
+
+          const body = document.createElement('div');
+          body.className = 'body';
+
+          const h2 = document.createElement('h2');
+          h2.textContent = p.title;
+
+          const desc = document.createElement('p');
+          desc.textContent = p.description;
+
+          body.append(h2, desc);
+          card.append(thumb, body);
+          grid.appendChild(card);
+        }
+      }
+
+      counter.textContent = `Показано проектов: ${visible.length} из ${projects.length}`;
+    }
+
+    for (const btn of filterButtons) {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.filter;
+        for (const b of filterButtons) b.classList.toggle('active', b === btn);
+        render();
+      });
+    }
+
+    searchInput.addEventListener('input', render);
+    render();
+  </script>
+</body>
+</html>

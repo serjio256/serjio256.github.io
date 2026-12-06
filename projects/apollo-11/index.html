@@ -1,0 +1,1536 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Аполлон-11 — полёт на Луну</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #e9edf5; user-select: none;
+    font: 13px/1.45 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+  #hud .panel { position: absolute; background: linear-gradient(180deg, rgba(8,12,20,.66), rgba(8,12,20,.42));
+    border: 1px solid rgba(255,255,255,.10); border-radius: 10px; backdrop-filter: blur(6px); }
+  #tl { top: 18px; left: 18px; padding: 12px 16px 13px; max-width: 440px; }
+  #tl .ttl { font-size: 11px; letter-spacing: .22em; color: #ffb86b; }
+  #clock { font: 600 30px/1.15 Consolas, "SF Mono", "Roboto Mono", monospace; font-variant-numeric: tabular-nums; margin: 2px 0 6px; letter-spacing: .02em; }
+  #phase { font-size: 17px; font-weight: 600; }
+  #desc { opacity: .84; margin-top: 3px; }
+  #tele { top: 18px; right: 18px; padding: 10px 14px; min-width: 236px; }
+  #tele .row { display: flex; justify-content: space-between; gap: 18px; padding: 1.5px 0; }
+  #tele .row span { opacity: .7; }
+  #tele .row b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #bottom { left: 18px; right: 18px; bottom: 16px; padding: 10px 14px 9px; }
+  #tl-name { font-size: 12px; opacity: .88; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 12px; }
+  #timeline { position: relative; height: 14px; border-radius: 7px; overflow: hidden; cursor: pointer; pointer-events: auto; background: rgba(255,255,255,.06); }
+  #segs { display: flex; height: 100%; }
+  #segs .seg { height: 100%; box-shadow: inset -1px 0 0 rgba(0,0,0,.6); opacity: .74; }
+  #segs .seg.on { opacity: 1; filter: brightness(1.4); }
+  #head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 6px #fff; pointer-events: none; }
+  #ctl { display: flex; align-items: center; gap: 6px; margin-top: 8px; pointer-events: auto; flex-wrap: wrap; }
+  #ctl button { font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 7px; padding: 3px 10px; cursor: pointer; text-shadow: inherit; }
+  #ctl button:hover { background: rgba(255,255,255,.18); }
+  #ctl button.on { background: #ffb86b; color: #1a1206; border-color: #ffb86b; font-weight: 600; text-shadow: none; }
+  #ctl .lbl { opacity: .7; margin-left: 8px; }
+  #hint { margin-left: auto; opacity: .6; font-size: 12px; }
+  #end { left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 22px 30px; text-align: center; pointer-events: auto; max-width: 540px; }
+  #end h2 { margin: 0 0 8px; font-size: 24px; letter-spacing: .04em; }
+  #end p { margin: 4px 0; opacity: .86; }
+  #end button { margin-top: 14px; font: inherit; font-size: 15px; padding: 7px 18px; border-radius: 8px; border: 0; background: #ffb86b; color: #1a1206; font-weight: 600; cursor: pointer; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; letter-spacing: .14em; opacity: .85; background: #000; }
+  @media (max-width: 760px) { #tele, #hint { display: none; } #tl { max-width: 70vw; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <div id="tl" class="panel">
+    <div class="ttl">АПОЛЛОН-11 · 16–24 ИЮЛЯ 1969</div>
+    <div id="clock">T−00:00:08</div>
+    <div id="phase"></div>
+    <div id="desc"></div>
+  </div>
+  <div id="tele" class="panel">
+    <div class="row"><span id="lAlt">Высота</span><b id="tAlt">—</b></div>
+    <div class="row"><span>Скорость</span><b id="tVel">—</b></div>
+    <div class="row"><span>До Луны</span><b id="tMoon">—</b></div>
+    <div class="row"><span>До Земли</span><b id="tEarth">—</b></div>
+    <div class="row"><span>Ускорение времени</span><b id="tRate">—</b></div>
+  </div>
+  <div id="bottom" class="panel">
+    <div id="tl-name"><span id="tl-cur"></span><span id="tl-num"></span></div>
+    <div id="timeline"><div id="segs"></div><div id="head"></div></div>
+    <div id="ctl">
+      <button id="bPrev" title="Предыдущий этап (←)">⏮</button>
+      <button id="bPlay" title="Пауза (пробел)">⏸</button>
+      <button id="bNext" title="Следующий этап (→)">⏭</button>
+      <span class="lbl">Скорость</span>
+      <button class="spd" data-i="0" title="Клавиша 1">×0,25</button>
+      <button class="spd" data-i="1" title="Клавиша 2">×0,5</button>
+      <button class="spd" data-i="2" title="Клавиша 3">×1</button>
+      <button class="spd" data-i="3" title="Клавиша 4">×2</button>
+      <span id="hint">Пробел — пауза · 1–4 — скорость · ←/→ — этапы · R — камера · мышь — обзор, колесо — масштаб</span>
+    </div>
+  </div>
+  <div id="end" class="panel" hidden>
+    <h2>Миссия завершена</h2>
+    <p>«Аполлон-11» совершил первую посадку людей на Луну.</p>
+    <p>Посадка на Луну: 102 ч 45 мин 40 с · Возвращение на Землю: 195 ч 18 мин 35 с</p>
+    <p>Нил Армстронг · Майкл Коллинз · Базз Олдрин</p>
+    <button id="bAgain">Смотреть заново</button>
+  </div>
+  <div id="loading">ЗАГРУЗКА…</div>
+</div>
+<script type="module">
+//<PHYS>
+// ===== Небесная механика «Аполлона-11»: эфемериды, орбиты, траектория, ориентация =====
+// Инерциальная экваториальная система (J2000) в сценических осях: x = X, y = Z (север), z = −Y. Единицы: км, с.
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const MU_E = 398600.4418, MU_M = 4902.8001, R_E = 6371.0, R_M = 1737.4, OMEGA_E = 7.2921150e-5;
+const JD0 = 2440419.0638889;                    // 16.07.1969 13:32:00 UTC — старт (GET = 0)
+const CAPE = { lat: 28.573 * D2R, lon: -80.577 * D2R };
+// Ключевые моменты миссии, с от старта
+const T = {
+  S1SEP: 161, LES: 197, S2SEP: 549, INS: 699,                            // отделение S-IC, сброс САС, отделение S-II, выход на орбиту
+  CSMSEP: 11700, SLAP: 11820, DOCK1: 12243, EXTRACT: 14520,              // перестыковка и извлечение LM
+  LOI0: 272990, P1: 273168.75, LOI1: 273347.5,                           // торможение LOI-1 и периселений
+  UNDOCK: 360720, PDI: 369185, LAND: 369940, ASC: 447721, DOCK2: 460980, JETT: 468571,
+  TEI0: 487422, TEI1: 487573, CMSEP: 701353, ENTRY: 702186, SPLASH: 703115,
+};
+//<CONST>
+const C = { az: 74.4795, dIns: 0.408, tTli: 9612.4701, vTli: 10.8338989509, tP2: 288502.527, teiDv: 1.112466918, teiPitch: -0.2502757060, teiYaw: -0.5178561846 };
+//</CONST>
+
+// ---------- векторная алгебра ----------
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => { const l = len(a); return [a[0] / l, a[1] / l, a[2] / l]; };
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const smooth = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const eq = (X, Y, Z) => [X, Z, -Y];                                  // экваториальные → сценические оси
+const rotZ = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]; }; // вращение Земли
+const proj = (a, b) => sub(a, mul(b, dot(a, b)));                    // составляющая a, перпендикулярная b
+const slerpDir = (a, b, s) => {                                      // поворот a к b на долю s
+  const w = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+  if (w < 1e-7) return a;
+  const k = Math.sin(w); return add(mul(a, Math.sin((1 - s) * w) / k), mul(b, Math.sin(s * w) / k));
+};
+const rotAxis = (v, k, a) => {                                       // формула Родрига
+  const c = Math.cos(a), s = Math.sin(a), kv = cross(k, v), kd = dot(k, v) * (1 - c);
+  return [v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd];
+};
+function pchip(xs, ys) {                                             // монотонный кубический сплайн
+  const n = xs.length, h = [], d = [], m = new Array(n);
+  for (let i = 0; i < n - 1; i++) { h[i] = xs[i + 1] - xs[i]; d[i] = (ys[i + 1] - ys[i]) / h[i]; }
+  m[0] = d[0] === 0 ? 0 : d[0]; m[n - 1] = d[n - 2] === 0 ? 0 : d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (d[i - 1] * d[i] <= 0) m[i] = 0;
+    else { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }
+  }
+  return x => {
+    if (x <= xs[0]) return ys[0];
+    if (x >= xs[n - 1]) return ys[n - 1];
+    let i = 0; while (x > xs[i + 1]) i++;
+    const t = (x - xs[i]) / h[i], t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1];
+  };
+}
+function kepler(M, e) {                                              // E − e·sin E = M
+  let E = M;
+  for (let i = 0; i < 15; i++) { const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); E -= d; if (Math.abs(d) < 1e-13) break; }
+  return E;
+}
+const trueAnomaly = (E, e) => 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
+
+// ---------- эфемериды (упрощённые формулы Meeus) ----------
+function sunDir(t) {
+  const T = (JD0 + t / 86400 - 2451545) / 36525;
+  const M = (357.52911 + 35999.05029 * T - 0.0001537 * T * T) * D2R;
+  const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+  const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(M) + (0.019993 - 0.000101 * T) * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M);
+  const lam = (L0 + C - 0.00569 - 0.00478 * Math.sin((125.04 - 1934.136 * T) * D2R)) * D2R;
+  const eps = (23.439291 - 0.0130042 * T) * D2R;
+  return eq(Math.cos(lam), Math.cos(eps) * Math.sin(lam), Math.sin(eps) * Math.sin(lam));
+}
+// Луна: аргументы D, M, M', F; l — 1e-6°, r — 1e-3 км; e — множитель E для членов с M
+const MOON_LR = [
+  [0, 0, 1, 0, 6288774, -20905355, 0], [2, 0, -1, 0, 1274027, -3699111, 0], [2, 0, 0, 0, 658314, -2955968, 0], [0, 0, 2, 0, 213618, -569925, 0],
+  [0, 1, 0, 0, -185116, 48888, 1], [0, 0, 0, 2, -114332, -3149, 0], [2, 0, -2, 0, 58793, 246158, 0], [2, -1, -1, 0, 57066, -152138, 1],
+  [2, 0, 1, 0, 53322, -170733, 1], [2, -1, 0, 0, 45758, -204586, 1], [0, 1, -1, 0, -40923, -129620, 1], [1, 0, 0, 0, -34720, 108743, 0],
+  [0, 1, 1, 0, -30383, 104755, 1], [2, 0, 0, -2, 15327, 10321, 0], [0, 0, 1, 2, -12528, 0, 0], [0, 0, 1, -2, 10980, 79661, 0],
+  [4, 0, -1, 0, 10675, -34782, 0], [0, 0, 3, 0, 10034, -23210, 0], [4, 0, -2, 0, 8548, -21636, 0], [2, 1, -1, 0, -7888, 24208, 1],
+  [2, 1, 0, 0, -6766, 30824, 1], [1, 0, -1, 0, -5163, -8379, 0], [1, 1, 0, 0, 4987, -16675, 1], [2, -1, 1, 0, 4036, -12831, 1],
+  [2, 0, 2, 0, 3994, -10445, 0], [4, 0, 0, 0, 3861, -11650, 0], [2, 0, -3, 0, 3665, 14403, 0], [0, 1, -2, 0, -2689, -7003, 1],
+  [2, 0, -1, 2, -2602, 0, 0], [2, -1, -2, 0, 2390, 10056, 1], [1, 0, 1, 0, -2348, 6322, 0], [2, -2, 0, 0, 2236, -9884, 1],
+  [0, 1, 2, 0, -2120, 5751, 1], [0, 2, 0, 0, -2069, 0, 0], [2, -2, -1, 0, 2048, -4950, 1], [2, 0, 1, -2, -1773, 4130, 0],
+  [2, 0, 0, 2, -1595, 0, 0], [4, -1, -1, 0, 1215, -3958, 1], [0, 0, 2, 2, -1110, 0, 0], [3, 0, -1, 0, -892, 3258, 0],
+  [2, 1, 1, 0, -810, 2616, 1], [4, -1, -2, 0, 759, -1897, 1], [0, 2, -1, 0, -713, -2117, 1], [2, 2, -1, 0, -700, 2354, 1],
+  [2, 1, -2, 0, 691, 0, 1], [2, -1, 0, -2, 596, 0, 1], [4, 0, 1, 0, 549, -1423, 0], [0, 0, 4, 0, 537, -1117, 0],
+  [4, -1, 0, 0, 520, -1571, 1], [1, 0, -2, 0, -487, -1739, 0], [2, 1, 0, -2, -399, 0, 1], [0, 0, 2, -2, -381, -4421, 0],
+  [1, 1, 1, 0, 351, 0, 1], [3, 0, -2, 0, -340, 0, 0], [4, 0, -3, 0, 330, 0, 0], [2, -1, 2, 0, 327, 0, 1], [0, 2, 1, 0, -323, 1165, 1],
+  [1, 1, -1, 0, 299, 0, 1], [2, 0, 3, 0, 294, 0, 0], [2, 0, -1, -2, 0, 8752, 0],
+];
+const MOON_B = [
+  [0, 0, 0, 1, 5128122, 0], [0, 0, 1, 1, 280602, 0], [0, 0, 1, -1, 277693, 0], [2, 0, 0, -1, 173237, 0], [2, 0, -1, 1, 55413, 0], [2, 0, -1, -1, 46271, 0],
+  [2, 0, 0, 1, 32573, 0], [0, 0, 2, 1, 17198, 0], [2, 0, 1, -1, 9266, 0], [0, 0, 2, -1, 8822, 0], [2, -1, 0, -1, 8216, 1], [2, 0, -2, -1, 4324, 0],
+  [2, 0, 1, 1, 4200, 0], [2, 1, 0, -1, -3359, 0], [2, -1, -1, 1, 2463, 1], [2, -1, 0, 1, 2211, 1], [2, -1, -1, -1, 2065, 1], [0, 1, -1, -1, -1870, 1],
+  [4, 0, -1, -1, 1828, 0], [0, 1, 0, 1, -1794, 1], [0, 0, 0, 3, -1749, 0], [0, 1, -1, 1, -1565, 1], [1, 0, 0, 1, -1491, 0], [0, 1, 1, 1, -1475, 1],
+  [0, 1, 1, -1, -1410, 1], [0, 1, 0, -1, -1344, 1], [1, 0, 0, -1, -1335, 0], [0, 0, 3, 1, 1107, 0], [4, 0, 0, -1, 1021, 0], [4, 0, -1, 1, 833, 0],
+];
+function moonPos(t) {                                                // геоцентрическое положение Луны, км
+  const T = (JD0 + t / 86400 - 2451545) / 36525, T2 = T * T, T3 = T2 * T, T4 = T3 * T;
+  const Lp = 218.3164477 + 481267.88123421 * T - 0.0015786 * T2 + T3 / 538841 - T4 / 65194000;
+  const D = 297.8501921 + 445267.1114034 * T - 0.0018819 * T2 + T3 / 545868 - T4 / 113065000;
+  const M = 357.5291092 + 35999.0502909 * T - 0.0001536 * T2 + T3 / 24490000;
+  const Mp = 134.9633964 + 477198.8675055 * T + 0.0087414 * T2 + T3 / 69699 - T4 / 14712000;
+  const F = 93.2720950 + 483202.0175233 * T - 0.0036539 * T2 - T3 / 3526000 + T4 / 863310000;
+  const A1 = 119.75 + 131.849 * T, A2 = 53.09 + 479264.290 * T, A3 = 313.45 + 481266.484 * T;
+  const E = 1 - 0.002516 * T - 0.0000074 * T2;
+  let sl = 0, sr = 0, sb = 0;
+  for (const [d, m, mp, f, l, r, e] of MOON_LR) {
+    const a = (d * D + m * M + mp * Mp + f * F) * D2R, k = e ? E : 1;
+    sl += l * k * Math.sin(a); sr += r * k * Math.cos(a);
+  }
+  for (const [d, m, mp, f, b, e] of MOON_B) sb += b * (e ? E : 1) * Math.sin((d * D + m * M + mp * Mp + f * F) * D2R);
+  const lam = (Lp + (sl + 3958 * Math.sin(A1 * D2R) + 1962 * Math.sin((Lp - F) * D2R) + 318 * Math.sin(A2 * D2R)) * 1e-6) * D2R;
+  const bet = (sb - 2235 * Math.sin(Lp * D2R) + 382 * Math.sin(A3 * D2R) + 175 * Math.sin((A1 - F) * D2R) + 175 * Math.sin((A1 + F) * D2R)
+    + 127 * Math.sin((Lp - Mp) * D2R) - 115 * Math.sin((Lp + Mp) * D2R)) * 1e-6 * D2R;
+  const r = 385000.56 + sr * 1e-3, eps = (23.439291 - 0.0130042 * T) * D2R;
+  const cl = Math.cos(lam) * Math.cos(bet), sl2 = Math.sin(lam) * Math.cos(bet), sb2 = Math.sin(bet);
+  return eq(r * cl, r * (Math.cos(eps) * sl2 - Math.sin(eps) * sb2), r * (Math.sin(eps) * sl2 + Math.cos(eps) * sb2));
+}
+const moonVel = t => mul(sub(moonPos(t + 1), moonPos(t - 1)), 0.5);
+function gmst(t) {                                                   // гринвичское звёздное время, рад
+  const d = JD0 + t / 86400 - 2451545, T = d / 36525;
+  return (280.46061837 + 360.98564736629 * d + 0.000387933 * T * T - T * T * T / 38710000) * D2R;
+}
+// Ориентация Луны: ось вращения (законы Кассини), нулевой меридиан — к Земле
+const EPS0 = 23.439291 * D2R, se = Math.sin(EPS0), ce = Math.cos(EPS0);
+const eclPole = eq(0, -se, ce);
+const node = 354 * D2R, si = Math.sin(5.145 * D2R), ci = Math.cos(5.145 * D2R);   // восходящий узел орбиты Луны, июль 1969
+const orbPole = eq(si * Math.sin(node), -si * Math.cos(node) * ce - ci * se, -si * Math.cos(node) * se + ci * ce);
+const MOON_POLE = norm(add(mul(eclPole, Math.cos(1.54 * D2R)), mul(norm(proj(orbPole, eclPole)), -Math.sin(1.54 * D2R))));   // ось Луны: 1,54° от полюса эклиптики (законы Кассини)
+function moonBasis(t) {                                              // [x — 0° долготы (средняя подточка Земли), y — 90° в. д., z — полюс]
+  const Tc = (JD0 + t / 86400 - 2451545) / 36525, Lp = (218.3164477 + 481267.88123421 * Tc - 0.0015786 * Tc * Tc) * D2R;
+  const x = norm(proj(eq(-Math.cos(Lp), -ce * Math.sin(Lp), -se * Math.sin(Lp)), MOON_POLE));   // Луна вращается равномерно: либрация по долготе ≈ уравнение центра
+  return [x, cross(MOON_POLE, x), MOON_POLE];
+}
+const moonFixed = (B, v) => [dot(v, B[0]), dot(v, B[1]), dot(v, B[2])];         // инерциальный вектор → селенографический
+const moonInertial = (B, v) => add(add(mul(B[0], v[0]), mul(B[1], v[1])), mul(B[2], v[2]));
+const earthDir = (t, lat, lon) => { const a = gmst(t) + lon; return eq(Math.cos(lat) * Math.cos(a), Math.cos(lat) * Math.sin(a), Math.sin(lat)); };
+
+// ---------- интегрирование задачи трёх тел (Земля + Луна) ----------
+function accel(t, r) {
+  const rm = moonPos(t), d = sub(r, rm), lr = len(r), ld = len(d), lm = len(rm);
+  const k1 = -MU_E / (lr * lr * lr), k2 = -MU_M / (ld * ld * ld), k3 = -MU_M / (lm * lm * lm);
+  return [k1 * r[0] + k2 * d[0] - k3 * rm[0], k1 * r[1] + k2 * d[1] - k3 * rm[1], k1 * r[2] + k2 * d[2] - k3 * rm[2]];
+}
+function rk4(t, r, u, h) {
+  const a1 = accel(t, r), r2 = add(r, mul(u, h / 2)), u2 = add(u, mul(a1, h / 2)), a2 = accel(t + h / 2, r2);
+  const r3 = add(r, mul(u2, h / 2)), u3 = add(u, mul(a2, h / 2)), a3 = accel(t + h / 2, r3);
+  const r4 = add(r, mul(u3, h)), u4 = add(u, mul(a3, h)), a4 = accel(t + h, r4);
+  return [add(r, mul(add(add(u, mul(u2, 2)), add(mul(u3, 2), u4)), h / 6)),
+          add(u, mul(add(add(a1, mul(a2, 2)), add(mul(a3, 2), a4)), h / 6))];
+}
+function herm(ta, ra, va, tb, rb, vb, t) {                           // эрмитова интерполяция [r, v]
+  const h = tb - ta, s = (t - ta) / h, s2 = s * s, s3 = s2 * s, r = [0, 0, 0], u = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    r[k] = (2 * s3 - 3 * s2 + 1) * ra[k] + (s3 - 2 * s2 + s) * h * va[k] + (-2 * s3 + 3 * s2) * rb[k] + (s3 - s2) * h * vb[k];
+    u[k] = ((6 * s2 - 6 * s) * ra[k] + (3 * s2 - 4 * s + 1) * h * va[k] + (6 * s - 6 * s2) * rb[k] + (3 * s2 - 2 * s) * h * vb[k]) / h;
+  }
+  return [r, u];
+}
+function buildLeg(r0, v0, t0, t1, h, every) {                        // таблица траектории + ближайший к Луне перицентр (если есть)
+  const n = Math.ceil((t1 - t0) / (h * every)) + 1, p = new Float64Array(n * 3), v = new Float64Array(n * 3);
+  let r = r0, u = v0, t = t0, per = null, perD = Infinity, gPrev = null, rPrev = r, uPrev = u;
+  for (let i = 0; i < n; i++) {
+    p.set(r, i * 3); v.set(u, i * 3);
+    for (let k = 0; k < every; k++) {
+      const d = sub(r, moonPos(t)), g = dot(d, sub(u, moonVel(t)));       // > 0 — удаление от Луны
+      if (gPrev !== null && gPrev < 0 && g >= 0 && len(d) < perD) { perD = len(d); per = { ta: t - h, ra: rPrev, va: uPrev, tb: t, rb: r, vb: u, ga: gPrev, gb: g }; }
+      gPrev = g; rPrev = r; uPrev = u;
+      [r, u] = rk4(t, r, u, h); t += h;
+    }
+  }
+  return { t0, dt: h * every, n, p, v, per };
+}
+function pathAt(L, t) {
+  const x = Math.min(Math.max((t - L.t0) / L.dt, 0), L.n - 1 - 1e-9), i = Math.floor(x);
+  const a = i * 3, b = a + 3, s = x - i, s2 = s * s, s3 = s2 * s, h = L.dt;
+  const r = [0, 0, 0], u = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    r[k] = (2 * s3 - 3 * s2 + 1) * L.p[a + k] + (s3 - 2 * s2 + s) * h * L.v[a + k] + (-2 * s3 + 3 * s2) * L.p[b + k] + (s3 - s2) * h * L.v[b + k];
+    u[k] = ((6 * s2 - 6 * s) * L.p[a + k] + (3 * s2 - 4 * s + 1) * h * L.v[a + k] + (6 * s - 6 * s2) * L.p[b + k] + (3 * s2 - 2 * s) * h * L.v[b + k]) / h;
+  }
+  return [r, u];
+}
+
+// ---------- геометрия миссии ----------
+const G = {};                                                        // заполняется в init()
+function insState(dIns, cape0, dAz, rOrb) {                          // точка выхода на орбиту и базис её плоскости
+  const pE = add(mul(cape0, Math.cos(dIns)), mul(dAz, Math.sin(dIns))), th = OMEGA_E * T.INS;
+  const rIns = rotZ(mul(pE, rOrb), th), tEr = rotZ(add(mul(cape0, -Math.sin(dIns)), mul(dAz, Math.cos(dIns))), th);   // касательная к трассе
+  const w = [OMEGA_E * rIns[2], 0, -OMEGA_E * rIns[0]], b = dot(tEr, w), vCirc = Math.sqrt(MU_E / rOrb);
+  const vIn = add(mul(tEr, Math.sqrt(b * b + vCirc * vCirc - dot(w, w)) - b), w);                                   // инерциальная скорость: |v| = vCirc
+  const ea = norm(rIns), nOrb = norm(cross(ea, vIn));
+  return { rIns, nOrb, ea, eb: cross(nOrb, ea) };
+}
+function tliState(tTli, vTli, ins, rOrb, rTli, mArr) {               // состояние в конце разгона TLI
+  const vCirc = Math.sqrt(MU_E / rOrb), a0 = vCirc / rOrb * (tTli - T.INS), dTli = 357 * (vCirc / rOrb + (vTli / rTli - vCirc / rOrb) / 2), a1 = a0 + dTli;
+  const r = add(mul(ins.ea, rTli * Math.cos(a1)), mul(ins.eb, rTli * Math.sin(a1)));
+  const et = add(mul(ins.ea, -Math.sin(a1)), mul(ins.eb, Math.cos(a1))), nt = cross(norm(r), mArr);
+  const yaw = Math.atan2(-dot(nt, et), dot(nt, ins.nOrb));           // рыскание: плоскость перелёта должна содержать Луну в момент периселения
+  return { r, v: mul(add(mul(et, Math.cos(yaw)), mul(ins.nOrb, Math.sin(yaw))), vTli) };
+}
+function teiState(dv, pitch, yaw, e1, e2, rC, nC) {                   // состояние в конце разгона TEI
+  const t = T.TEI1, th = nC * (t - C.tP2), er = add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th))), et = add(mul(e1, -Math.sin(th)), mul(e2, Math.cos(th)));
+  const dir = add(mul(add(mul(et, Math.cos(pitch)), mul(er, Math.sin(pitch))), Math.cos(yaw)), mul(cross(e1, e2), Math.sin(yaw)));   // разгон по ходу ретроградной окололунной орбиты: уход от Луны и падение к Земле
+  return { r: add(moonPos(t), mul(er, rC)), v: add(add(moonVel(t), mul(et, nC * rC)), mul(dir, dv)) };
+}
+function init() {
+  const th0 = gmst(0);
+  const cape0 = eq(Math.cos(CAPE.lat) * Math.cos(th0 + CAPE.lon), Math.cos(CAPE.lat) * Math.sin(th0 + CAPE.lon), Math.sin(CAPE.lat));
+  const north = [0, 1, 0], nUp = norm(proj(north, cape0)), eUp = cross(nUp, cape0);
+  const az = C.az * D2R, dAz = add(mul(nUp, Math.cos(az)), mul(eUp, Math.sin(az)));
+  const rOrb = R_E + 185, rTli = R_E + 334, rC = R_M + 111, rPd = R_M + 15.2;
+  Object.assign(G, { cape0, nUp, eUp, dAz, rOrb, rTli, rC, rPd });
+  // выход на орбиту и разгон к Луне
+  const ins = insState(C.dIns, cape0, dAz, rOrb), nPark = Math.sqrt(MU_E / (rOrb * rOrb * rOrb));
+  Object.assign(G, { nOrb: ins.nOrb, ea: ins.ea, eb: ins.eb, nPark, vCirc: nPark * rOrb });
+  const s0 = tliState(C.tTli, C.vTli, ins, rOrb, rTli, norm(moonPos(T.P1)));
+  const tl = buildLeg(s0.r, s0.v, C.tTli + 357, T.LOI1 + 90, 30, 4);
+  if (!tl.per) throw new Error('Перелёт к Луне: периселений не найден');
+  const tp = tl.per.ta + (tl.per.tb - tl.per.ta) * tl.per.ga / (tl.per.ga - tl.per.gb);
+  const [rp, vp] = herm(tl.per.ta, tl.per.ra, tl.per.va, tl.per.tb, tl.per.rb, tl.per.vb, tp);
+  const dr = sub(rp, moonPos(tp)), dv = sub(vp, moonVel(tp)), e1 = norm(dr), e2 = norm(proj(dv, e1)), nLun = cross(e1, e2);
+  Object.assign(G, { tl, tp, rp: len(dr), e1, e2, nLun });
+  // окололунная орбита
+  const nC = Math.sqrt(MU_M / (rC * rC * rC)), TE = (C.tP2 - T.P1) / 2, aE = Math.cbrt(MU_M * (TE / (2 * Math.PI)) ** 2);
+  Object.assign(G, { nC, TC: 2 * Math.PI / nC, TE, aE, eE: 1 - rC / aE, nE: 2 * Math.PI / TE });
+  // посадка: эллипс снижения, точка PDI, место посадки
+  const aD = (rC + rPd) / 2, TD = 2 * Math.PI * Math.sqrt(aD * aD * aD / MU_M), tDOI = T.PDI - TD / 2;
+  const thDOI = nC * (tDOI - C.tP2), thPDI = thDOI + Math.PI, dthDesc = 480 / R_M, thSite = thPDI + dthDesc;
+  const sSite = add(mul(e1, Math.cos(thSite)), mul(e2, Math.sin(thSite))), BL = moonBasis(T.LAND);
+  Object.assign(G, { aD, eD: (rC - rPd) / (rC + rPd), nD: 2 * Math.PI / TD, tDOI, thDOI, thPDI, dthDesc, thSite, siteFixed: moonFixed(BL, sSite),
+    siteLon: Math.atan2(dot(sSite, BL[1]), dot(sSite, BL[0])) * R2D, siteLat: Math.asin(dot(sSite, BL[2])) * R2D });
+  // взлёт и сближение: фазирующая орбита, затем перелёт к «Колумбии»
+  const sAsc = moonInertial(moonBasis(T.ASC), G.siteFixed);                                   // место взлёта в инерциальных координатах
+  const thA = Math.atan2(dot(sAsc, e2), dot(sAsc, e1)), offA = dot(sAsc, nLun) * R_M;         // его угол в плоскости орбиты и смещение из плоскости, км
+  const t1 = T.ASC + 435, th1 = thA + 12 * D2R, thEnd = nC * (T.DOCK2 - C.tP2);               // взлёт — 12° дуги к западу, затем фазирование
+  const dth = ((thEnd - Math.PI - th1) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+  const sweep = (Tp, tp) => {                                                                 // дуга, пройденная по фазирующей орбите за tp секунд
+    const a = Math.cbrt(MU_M * (Tp / (2 * Math.PI)) ** 2), e = 1 - rPd / a, E = kepler(2 * Math.PI * tp / Tp, e), k = Math.floor(E / (2 * Math.PI));
+    return trueAnomaly(E - k * 2 * Math.PI, e) + k * 2 * Math.PI;
+  };
+  let Ttr = Math.PI * Math.sqrt(aD * aD * aD / MU_M), Tph = 7200, aPh = 1860, ePh = 0.06, aTr = aD, r2 = rC, tPh = T.DOCK2 - Ttr - t1;
+  for (let it = 0; it < 24; it++) {
+    let best = 1e9;
+    for (let k = 0; k < 4; k++) {                                                             // период фазирующей орбиты: дуга за tPh равна dth + 2πk
+      const S = dth + 2 * Math.PI * k;
+      let hiS = k > 0 ? tPh / (k + 1) : tPh * 1.0001, loS = k > 0 ? tPh / k : tPh * 50;       // hiS — конец с большей дугой
+      for (let i = 0; i < 60; i++) { const mid = (hiS + loS) / 2; if (sweep(mid, tPh) > S) hiS = mid; else loS = mid; }
+      const Tp = (hiS + loS) / 2, score = Math.abs(Tp / G.TC - 1.03);
+      if (Tp > 0.9 * G.TC && score < best) { best = score; Tph = Tp; }
+    }
+    aPh = Math.cbrt(MU_M * (Tph / (2 * Math.PI)) ** 2); ePh = 1 - rPd / aPh;
+    r2 = aPh * (1 - ePh * Math.cos(kepler(2 * Math.PI * tPh / Tph, ePh)));                    // радиус в конце фазирования
+    aTr = (r2 + rC) / 2; Ttr = Math.PI * Math.sqrt(aTr * aTr * aTr / MU_M);
+    tPh = T.DOCK2 - Ttr - t1;
+  }
+  const th2 = thEnd - Math.PI, uE = norm(add(mul(e1, Math.cos(thEnd)), mul(e2, Math.sin(thEnd)))), tE = add(mul(e1, -Math.sin(thEnd)), mul(e2, Math.cos(thEnd)));
+  Object.assign(G, { t1, th1, thA, offA, Tph, aPh, ePh, nPh: 2 * Math.PI / Tph, t2: T.DOCK2 - Ttr, th2, aTr, eTr: (r2 - rC) / (r2 + rC), nTr: Math.PI / Ttr, r2,
+    dockAxis: add(mul(tE, Math.cos(20 * D2R)), mul(uE, Math.sin(20 * D2R))), sepDir: add(mul(e1, -Math.sin(nC * (T.UNDOCK - C.tP2))), mul(e2, Math.cos(nC * (T.UNDOCK - C.tP2)))),
+    frontFixed: moonFixed(BL, add(mul(e1, -Math.sin(thSite)), mul(e2, Math.cos(thSite)))) });
+  // возврат к Земле
+  const s1 = teiState(C.teiDv, C.teiPitch, C.teiYaw, e1, e2, rC, nC);
+  const te = buildLeg(s1.r, s1.v, T.TEI1, T.ENTRY, 30, 4);
+  const [re, ve] = pathAt(te, T.ENTRY), thE = gmst(T.ENTRY), e0 = norm(rotZ(re, -thE)), vE = sub(rotZ(ve, -thE), [OMEGA_E * e0[2] * R_E, 0, -OMEGA_E * e0[0] * R_E]);
+  Object.assign(G, { te, e0, dE: norm(proj(vE, e0)), dPsi: 5.97 * D2R, entrySpeed: len(ve), entryGamma: Math.asin(dot(norm(re), norm(ve))) * R2D, entryAlt: len(re) - R_E });
+  return G;
+}
+
+// ---------- траектория опорной точки (связка → «Колумбия» → командный модуль) ----------
+const ascH = pchip([0, 10, 30, 60, 100, 161, 300, 420, 549, 699], [0, 0.13, 1.5, 8, 30, 67, 125, 160, 175, 185]);          // высота, км
+const ascD = pchip([0, 10, 30, 60, 100, 161, 300, 420, 549, 699], [0, 0, 0.3, 3.5, 25, 93, 400, 950, 1600, 2600]);        // дальность, км
+const ascV = pchip([0, 10, 30, 60, 100, 161, 300, 420, 549, 699], [0, 0.02, 0.13, 0.5, 1.3, 2.75, 4.5, 6.0, 6.9, 7.4]);   // скорость, км/с
+const entT = [0, 10, 34, 70, 100, 150, 200, 269, 682, 929];                                                              // секунды от границы входа (122 км)
+const entH = pchip(entT, [122, 110, 85, 55, 38, 22, 13, 7.3, 3.0, 0]);                                                     // высота при входе, км
+const entG = pchip(entT, [0, 0.163, 0.448, 0.700, 0.797, 0.876, 0.910, 0.930, 0.983, 1]);                                   // доля пути до точки посадки (≈664 км)
+const circ = t => { const th = G.nC * (t - C.tP2); return mul(add(mul(G.e1, Math.cos(th)), mul(G.e2, Math.sin(th))), G.rC); };      // круговая окололунная орбита (относительно Луны)
+function loiEll(t) {                                                // эллипс после LOI-1 (относительно Луны)
+  const E = kepler(G.nE * (t - T.P1), G.eE), nu = trueAnomaly(E, G.eE), r = G.aE * (1 - G.eE * Math.cos(E));
+  return mul(add(mul(G.e1, Math.cos(nu)), mul(G.e2, Math.sin(nu))), r);
+}
+function traj(t) {
+  if (t <= 0) return mul(rotZ(G.cape0, OMEGA_E * t), R_E);
+  if (t < T.INS) {
+    const d = ascD(t) / ascD(T.INS) * C.dIns;
+    return rotZ(mul(add(mul(G.cape0, Math.cos(d)), mul(G.dAz, Math.sin(d))), R_E + ascH(t)), OMEGA_E * t);
+  }
+  if (t < C.tTli) { const a = G.nPark * (t - T.INS); return mul(add(mul(G.ea, Math.cos(a)), mul(G.eb, Math.sin(a))), G.rOrb); }
+  if (t < C.tTli + 357) {                                            // разгон TLI: подъём с 185 до 334 км
+    const x = (t - C.tTli) / 357, w0 = G.vCirc / G.rOrb, w1 = C.vTli / G.rTli;
+    const a = G.nPark * (C.tTli - T.INS) + 357 * (w0 * x + (w1 - w0) * (x * x * x - x * x * x * x / 2));
+    return mul(add(mul(G.ea, Math.cos(a)), mul(G.eb, Math.sin(a))), lerp(G.rOrb, G.rTli, smooth(x)));
+  }
+  if (t < T.LOI0) return pathAt(G.tl, t)[0];
+  if (t < T.LOI1) {                                                 // торможение LOI-1: гипербола → эллипс
+    const m = moonPos(t), w = smooth((t - T.LOI0) / (T.LOI1 - T.LOI0));
+    return add(m, add(mul(sub(pathAt(G.tl, t)[0], m), 1 - w), mul(loiEll(t), w)));
+  }
+  if (t < C.tP2) return add(moonPos(t), loiEll(t));
+  if (t < T.TEI1) return add(moonPos(t), circ(t));
+  if (t < T.ENTRY) return pathAt(G.te, t)[0];
+  const s = clamp01((t - T.ENTRY) / (T.SPLASH - T.ENTRY)) * 929, psi = G.dPsi * entG(s);
+  return rotZ(mul(add(mul(G.e0, Math.cos(psi)), mul(G.dE, Math.sin(psi))), R_E + entH(s) * G.entryAlt / 122), gmst(t));
+}
+function vel(t) { const d = t < 40 ? 0.02 : 0.5; return mul(sub(traj(t + d), traj(t - d)), 0.5 / d); }
+
+// ---------- лунный модуль (свободный полёт) ----------
+function lmRel(t) {                                                 // положение LM относительно центра Луны, км
+  const { e1, e2, rC, rPd } = G, dir = (th, r) => mul(add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th))), r);
+  const tang = th => add(mul(e1, -Math.sin(th)), mul(e2, Math.cos(th)));
+  if (t < G.tDOI) {
+    const th = G.nC * (t - C.tP2);
+    return add(dir(th, rC), mul(G.sepDir, (10.9 + 60 * smooth((t - T.UNDOCK) / 3600)) * 1e-3));
+  }
+  if (t < T.PDI) {                                                  // эллипс снижения
+    const E = kepler(G.nD * (t - T.PDI), G.eD), nu = trueAnomaly(E, G.eD), th = G.thPDI + nu;
+    return add(dir(th, G.aD * (1 - G.eD * Math.cos(E))), mul(G.sepDir, 70.9e-3 * (1 - smooth((t - G.tDOI) / (T.PDI - G.tDOI)))));
+  }
+  if (t < T.LAND) {                                                 // управляемый спуск
+    const s = (t - T.PDI) / (T.LAND - T.PDI), f = (s * s * s - 2 * s * s + s) * 2.66 + (-2 * s * s * s + 3 * s * s);
+    return dir(G.thPDI + G.dthDesc * f, R_M + 15.2 * Math.pow(1 - s, 2.6));
+  }
+  if (t < T.ASC) return mul(moonInertial(moonBasis(t), G.siteFixed), R_M);
+  if (t < G.t1) {                                                   // взлёт: 12° дуги к западу, набор 15,2 км
+    const x = (t - T.ASC) / 435, o = G.offA * (1 - smooth(x)), r = R_M + 15.2 * smooth(x);
+    return add(dir(G.thA + 12 * D2R * x * x, Math.sqrt(r * r - o * o)), mul(G.nLun, o));
+  }
+  if (t < G.t2) {                                                   // фазирующая орбита
+    const E = kepler(G.nPh * (t - G.t1), G.ePh), nu = trueAnomaly(E, G.ePh);
+    return dir(G.th1 + nu, G.aPh * (1 - G.ePh * Math.cos(E)));
+  }
+  if (t < T.DOCK2) {                                                // перелёт к «Колумбии»
+    const u = (t - G.t2) / (T.DOCK2 - G.t2), E = kepler(Math.PI + Math.PI * u, G.eTr), nu = trueAnomaly(E, G.eTr);
+    return add(dir(G.th2 + nu - Math.PI, G.aTr * (1 - G.eTr * Math.cos(E))), mul(G.dockAxis, -10.9e-3 * smooth(u)));
+  }
+  const thJ = G.nC * (T.JETT - C.tP2);                              // после сброса: дрейф по круговой орбите
+  return add(dir(thJ + G.nC * (t - T.JETT), rC), mul(G.sepDir, (10.9 + 0.15 * (t - T.JETT)) * 1e-3));
+}
+
+// ---------- полное состояние сцены ----------
+function mission(t) {
+  const P = traj(t), v = vel(t), sp = len(v), vh = sp > 1e-9 ? mul(v, 1 / sp) : norm(P);
+  const moon = t >= T.LOI0 - 3000 && t < T.TEI1 + 3600;      // «верх» — от Луны только на окололунном участке
+  const up = norm(moon ? sub(P, moonPos(t)) : P);
+  // связка: ось (нос) и «перед»
+  let ax, fr;
+  if (t < T.INS) {
+    const ve = sub(v, [OMEGA_E * P[2], 0, -OMEGA_E * P[0]]);
+    ax = len(ve) > 0.002 ? norm(ve) : up;
+    fr = norm(slerpDir(norm(proj(G.nUp, ax)), norm(proj(G.nOrb, ax)), smooth((t - 12) / 25)));    // программа крена
+  } else {
+    const nO = t < T.LOI0 ? G.nOrb : t < T.TEI1 ? G.nLun : G.nOrb;
+    const ptc = norm(cross(nO, up));                                     // «барбекю» без вращения: ось связки горизонтальна
+    const wP = Math.min(smooth((t - T.EXTRACT) / 6000) * (1 - smooth((t - (T.LOI0 - 12000)) / 6000)) + smooth((t - T.TEI1) / 6000), 1);
+    ax = norm(slerpDir(vh, ptc, wP));
+    fr = norm(slerpDir(norm(proj(nO, ax)), norm(proj(nO, up)), wP));
+  }
+  const S = { P, v, up, fwd: vh, stack: { pos: P, axis: ax, front: fr } };
+  // командно-служебный модуль
+  const csm = { pos: P, axis: ax, front: fr };
+  if (t >= T.CSMSEP && t < T.DOCK1) {                               // перестыковка: отход, разворот на 180°, сближение
+    const y = t < 11760 ? 20 * smooth((t - 11700) / 60) : t < 12120 ? 20 : 20 - 24.1 * smooth((t - 12120) / 123);
+    csm.pos = add(P, mul(ax, y * 1e-3));
+    csm.axis = rotAxis(ax, fr, Math.PI * smooth((t - 11820) / 300));
+  } else if (t >= T.DOCK1) {
+    csm.pos = add(P, mul(ax, -4.1e-3 * (1 - smooth((t - T.DOCK1) / 6000))));
+    csm.axis = mul(ax, -1);
+    if (t >= C.tP2 && t < T.TEI1) {                                 // окололунная орбита: стыковка с LM, затем разворот к TEI
+      const aDock = mul(G.dockAxis, -1);
+      csm.axis = slerpDir(slerpDir(mul(vh, -1), aDock, smooth((t - (T.DOCK2 - 2400)) / 1800)), vh, smooth((t - (T.JETT + 600)) / 3600));
+      fr = csm.front = norm(proj(G.nLun, csm.axis));
+    }
+    if (t >= T.CMSEP) {                                             // отделение служебного модуля, вход в атмосферу
+      const ve = norm(sub(v, [OMEGA_E * P[2], 0, -OMEGA_E * P[0]])), w = smooth((t - T.CMSEP) / 600), aChute = up;   // вход — теплозащитой вперёд, затем — вертикально под парашютами
+      csm.axis = norm(slerpDir(slerpDir(csm.axis, mul(ve, -1), w), aChute, smooth((t - T.ENTRY - 560) / 90)));
+      csm.front = norm(proj(G.nOrb, csm.axis));
+    }
+  }
+  S.csm = csm;
+  // ступени «Сатурна-5»
+  const stg = (yc, tSep, u0, acc, tEnd) => {
+    const dt = Math.max(0, t - tSep), o = { pos: add(P, mul(ax, yc * 1e-3)), axis: ax, front: fr, vis: t < tEnd };
+    if (dt > 0) {
+      o.pos = add(o.pos, mul(ax, (u0 * dt + 0.5 * acc * dt * dt) * 1e-3));
+      o.axis = rotAxis(ax, fr, 0.02 * dt); o.front = rotAxis(fr, ax, -0.013 * dt);
+    }
+    return o;
+  };
+  S.s1 = stg(-77.35, T.S1SEP, -2, -5, 420);
+  S.s2 = stg(-45.15, T.S2SEP, -1.5, -3, 900);
+  S.les = stg(7.95, T.LES, 12, 30, 320);
+  S.s4 = stg(-24.65, T.EXTRACT, -0.25, 0, 30000);
+  S.sla = [0, 1, 2, 3].map(i => {                                   // панели переходника SLA
+    const a = (45 + 90 * i) * D2R, d = add(mul(fr, Math.cos(a)), mul(cross(ax, fr), Math.sin(a))), dt = Math.max(0, t - T.SLAP);
+    return { pos: add(add(P, mul(ax, -11.1e-3)), mul(d, (2.6 + 5 * dt + 0.02 * dt * dt) * 1e-3)), axis: rotAxis(ax, d, 0.05 * dt), front: fr, vis: t < 13500, dir: d };
+  });
+  S.sm = { pos: csm.pos, axis: csm.axis, front: csm.front, vis: t < T.CMSEP };           // служебный модуль неотделим от командного до входа в атмосферу
+  if (t >= T.CMSEP) {
+    const dt = t - T.CMSEP;
+    S.sm = { pos: add(P, mul(csm.axis, (-0.35 * dt - 0.003 * dt * dt) * 1e-3)), axis: rotAxis(csm.axis, csm.front, 0.03 * dt), front: csm.front, vis: t < T.ENTRY };
+  }
+  // лунный модуль
+  const lm = { vis: t < T.JETT }, lmd = { vis: t >= T.ASC && t < T.JETT };
+  if (t < T.DOCK1) { lm.pos = add(P, mul(ax, -15.0e-3)); lm.axis = ax; lm.front = fr; }                      // внутри SLA
+  else if (t < T.UNDOCK || (t >= T.DOCK2 && t < T.JETT)) { lm.pos = add(csm.pos, mul(csm.axis, 10.9e-3)); lm.axis = mul(csm.axis, -1); lm.front = csm.front; }
+  else {
+    const r = lmRel(t), m = moonPos(t), u = norm(r), th = Math.atan2(dot(r, G.e2), dot(r, G.e1)), vh2 = add(mul(G.e1, -Math.sin(th)), mul(G.e2, Math.cos(th)));
+    lm.pos = add(m, r);
+    if (t >= G.t2 && t < T.DOCK2) {                                 // последние 10 % перелёта: точная привязка к месту стыковки
+      const wD = smooth(((t - G.t2) / (T.DOCK2 - G.t2) - 0.9) / 0.1);
+      lm.pos = add(mul(lm.pos, 1 - wD), mul(add(P, mul(G.dockAxis, -10.9e-3)), wD));
+    }
+    const pitched = phi => ({ axis: add(mul(vh2, -Math.cos(phi)), mul(u, Math.sin(phi))), front: add(mul(vh2, Math.sin(phi)), mul(u, Math.cos(phi))) });       // торможение: двигателем вперёд
+    const pitchedUp = phi => ({ axis: add(mul(vh2, Math.cos(phi)), mul(u, Math.sin(phi))), front: add(mul(vh2, Math.sin(phi)), mul(u, -Math.cos(phi))) });     // разгон: двигателем назад
+    if (t < T.UNDOCK + 300) { lm.axis = mul(csm.axis, -1); lm.front = csm.front; }
+    else if (t < T.PDI) {                                         // разворот на 180° после расстыковки, полёт двигателем вперёд
+      const w = smooth((t - T.UNDOCK - 300) / 600);
+      lm.axis = rotAxis(mul(csm.axis, -1), u, Math.PI * w); lm.front = norm(slerpDir(csm.front, u, w));
+    } else if (t < T.LAND) Object.assign(lm, pitched(90 * D2R * smooth(((t - T.PDI) / (T.LAND - T.PDI) - 0.45) / 0.55)));
+    else if (t < T.ASC) { const B = moonBasis(t); lm.axis = u; lm.front = moonInertial(B, G.frontFixed); }
+    else if (t < G.t1) Object.assign(lm, pitchedUp(90 * D2R * (1 - smooth((t - T.ASC) / 390))));
+    else if (t < T.DOCK2) {                                       // фазирование, перелёт, стыковка: стыковочным туннелем к «Колумбии»
+      const w = t < G.t2 ? 0 : smooth(((t - G.t2) / (T.DOCK2 - G.t2) - 0.6) / 0.4), a = slerpDir(vh2, G.dockAxis, w);
+      lm.axis = a; lm.front = norm(slerpDir(norm(proj(mul(u, -1), a)), norm(proj(G.nLun, a)), w));
+    } else { lm.axis = mul(csm.axis, -1); lm.front = csm.front; }
+    if (t >= T.JETT) { lm.axis = rotAxis(lm.axis, lm.front, 0.004 * (t - T.JETT)); }
+  }
+  S.lm = lm;
+  if (lmd.vis) { const B = moonBasis(t); lmd.pos = add(moonPos(t), mul(moonInertial(B, G.siteFixed), R_M)); lmd.axis = norm(lmd.pos); lmd.front = moonInertial(B, G.frontFixed); }
+  S.lmd = lmd;
+  // работа двигателей (0..1)
+  const on = (a, b, ramp = 1) => t > a && t < b ? Math.min(smooth((t - a) / ramp), smooth((b - t) / ramp)) : 0;
+  S.burn = {
+    f1: on(-8.9, T.S1SEP, 5), j2s2: on(T.S1SEP + 0.3, T.S2SEP, 2), j2s4: Math.max(on(T.S2SEP + 0.5, T.INS, 2), on(C.tTli, C.tTli + 357, 3)),
+    sps: Math.max(on(T.LOI0, T.LOI1, 4), on(C.tP2 - 9, C.tP2 + 9, 3), on(T.TEI0, T.TEI1, 3)),
+    dps: on(T.PDI, T.LAND - 1.2, 2), aps: on(T.ASC, T.ASC + 435, 2),
+  };
+  // точка, за которой следует камера
+  const wLm = t < T.UNDOCK ? 0 : t < T.DOCK2 ? smooth((t - T.UNDOCK) / 120) : 1 - smooth((t - T.DOCK2) / 2000);
+  if (t >= T.CSMSEP && t < T.EXTRACT) {                             // перестыковка и извлечение: центр всей связки (S-IVB + LM + CSM)
+    const c = dot(csm.axis, ax), s = Math.sqrt(Math.max(0, 1 - c * c));
+    const sTop = dot(sub(csm.pos, P), ax) + (c > 0 ? 3.9 * c : -7.2 * c) * 1e-3 + 1.95 * s * 1e-3, sMid = (sTop - 33.2e-3) / 2;   // от низа S-IVB до верха CSM
+    const wE = smooth((t - (T.EXTRACT - 600)) / 600);              // к моменту отделения S-IVB камера уходит к CSM
+    S.focus = add(P, mul(ax, (sMid - 5.2e-3) * (1 - wE) * smooth((t - T.CSMSEP) / 240) + dot(sub(csm.pos, P), ax) * wE));
+  } else S.focus = wLm > 0 ? add(mul(csm.pos, 1 - wLm), mul(lm.pos, wLm)) : csm.pos;
+  return S;
+}
+//</PHYS>
+// ===== Сцена: рендер, модели, эффекты, камера, интерфейс =====
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+init();                                       // блок PHYS: геометрия миссии
+
+const $ = id => document.getElementById(id);
+const KM = 1e-3, DEG = Math.PI / 180;        // модели заданы в метрах, сцена — в километрах
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const V = a => new THREE.Vector3(a[0], a[1], a[2]);
+const ramp = (a, b, r) => t > a && t < b ? Math.min(smooth((t - a) / r), smooth((b - t) / r)) : 0;
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash2 = (i, j) => { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function noise2(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), tx = x - xi, ty = y - yi, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+const _ax = new THREE.Vector3(), _ay = new THREE.Vector3(), _az = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _right = new THREE.Vector3();
+function place(obj, o, f, scale = KM) {       // положение и ориентация объекта: ось (локальная +Y) и «перед» (локальная +Z)
+  _ay.set(o.axis[0], o.axis[1], o.axis[2]); _az.set(o.front[0], o.front[1], o.front[2]);
+  _ax.crossVectors(_ay, _az).normalize(); _az.crossVectors(_ax, _ay);
+  obj.quaternion.setFromRotationMatrix(_m4.makeBasis(_ax, _ay, _az));
+  obj.position.set(o.pos[0] - f[0], o.pos[1] - f[1], o.pos[2] - f[2]);
+  obj.scale.setScalar(scale);
+}
+
+// ---------- рендер ----------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, stencil: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, 1, 5e-4, 1e7);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true }));
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.55, 1.0));
+composer.addPass(new OutputPass());
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+
+// ---------- окружение и свет ----------
+scene.environment = (() => {                  // простая карта отражений: тёмное небо, светлая «земля» и пятно Солнца
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide,
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vD; void main(){ vec3 d = normalize(vD);
+      vec3 c = mix(vec3(0.16, 0.17, 0.19), vec3(0.006), smoothstep(-0.25, 0.35, d.y));
+      float s = max(dot(d, normalize(vec3(0.55, 0.45, 0.7))), 0.0); c += vec3(1.0, 0.94, 0.86) * (pow(s, 900.0) * 40.0 + pow(s, 30.0) * 0.6);
+      gl_FragColor = vec4(c, 1.0); }` })));
+  const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s, 0.03).texture;
+  pm.dispose();
+  return tex;
+})();
+scene.environmentIntensity = 0.6;
+const sun = new THREE.DirectionalLight(0xfff2e0, 3.4); scene.add(sun);
+scene.add(new THREE.AmbientLight(0x93a4c4, 0.06));
+const flameLight = new THREE.PointLight(0xffb060, 0, 0.8, 2); scene.add(flameLight);
+const lamp = new THREE.PointLight(0xffffff, 0, 0, 0); scene.add(lamp);          // прожекторы командного модуля и свечение плазмы: вход в атмосферу шёл ночью
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.25); scene.add(fill, fill.target);
+
+// ---------- шейдеры ----------
+const VS_BODY = `
+varying vec2 vUv; varying vec3 vNW; varying vec3 vPW;
+#include <common>
+#include <logdepthbuf_pars_vertex>
+void main() {
+  vUv = uv;
+  vNW = mat3(modelMatrix) * normal;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vPW = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+  #include <logdepthbuf_vertex>
+}`;
+const FS_EARTH = `
+uniform sampler2D tDay, tNight, tSpec, tCloud, tNoise;
+uniform vec3 uSun;
+uniform float uTime;
+varying vec2 vUv; varying vec3 vNW; varying vec3 vPW;
+#include <common>
+#include <logdepthbuf_pars_fragment>
+void main() {
+  #include <logdepthbuf_fragment>
+  vec3 N = normalize(vNW), V = normalize(cameraPosition - vPW);
+  float ndl = dot(N, uSun), lit = max(ndl, 0.0), day = smoothstep(-0.10, 0.20, ndl);
+  vec3 dayC = texture2D(tDay, vUv).rgb;
+  float water = texture2D(tSpec, vUv).r;
+  dayC = mix(dayC, dayC * 1.5 + vec3(0.004, 0.020, 0.055), water);
+  vec2 cuv = vUv + vec2(uTime * 1.5e-6, 0.0), nuv = vUv * vec2(150.0, 75.0) + vec2(uTime * 4.0e-5, 0.0);
+  float cn = texture2D(tNoise, nuv).r;                                  // мелкая структура облаков
+  float cl = smoothstep(0.30, 0.85, texture2D(tCloud, cuv).r * (0.5 + cn));
+  float clS = smoothstep(0.30, 0.85, texture2D(tCloud, cuv + vec2(0.003, 0.002)).r * (0.5 + cn));
+  vec3 col = dayC * (0.05 + 1.25 * lit);
+  col *= mix(1.0, 0.6, clS * (1.0 - cl));                                   // тени облаков
+  col = mix(col, vec3(0.10 + 1.15 * lit), cl * 0.9);
+  vec3 H = normalize(uSun + V);
+  col += vec3(1.0, 0.94, 0.84) * pow(max(dot(N, H), 0.0), 80.0) * water * (1.0 - cl) * smoothstep(0.0, 0.15, ndl) * 1.6;
+  vec3 night = max(texture2D(tNight, vUv).rgb - vec3(0.0, 0.0, 0.045), 0.0) * 5.0 + dayC * 0.012;
+  col = mix(night, col, day);
+  float rim = pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 2.4);
+  col = mix(col, vec3(0.28, 0.50, 0.96) * (0.10 + day), rim * (0.12 + 0.70 * day));
+  float term = smoothstep(-0.08, 0.0, ndl) * (1.0 - smoothstep(0.0, 0.10, ndl));
+  col += vec3(0.85, 0.32, 0.10) * term * (0.25 + rim) * 0.18;
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const FS_ATMO = `
+uniform vec3 uSun; uniform float uFade;
+varying vec2 vUv; varying vec3 vNW; varying vec3 vPW;
+#include <common>
+#include <logdepthbuf_pars_fragment>
+void main() {
+  #include <logdepthbuf_fragment>
+  vec3 N = normalize(vNW), V = normalize(cameraPosition - vPW);
+  float f = dot(N, V), ndl = dot(N, uSun);
+  float glow = pow(clamp(-f / 0.1536, 0.0, 1.0), 2.0);                      // 1 у лимба Земли, 0 на внешнем краю оболочки
+  vec3 col = mix(vec3(0.80, 0.40, 0.18), vec3(0.30, 0.56, 1.0), smoothstep(-0.06, 0.14, ndl));
+  gl_FragColor = vec4(col * glow * smoothstep(-0.25, 0.25, ndl) * uFade * 1.1, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const FS_MOON = `
+uniform sampler2D tMap, tCrater, tDetail; uniform vec3 uSun; uniform float uSunI;
+varying vec2 vUv; varying vec3 vNW; varying vec3 vPW;
+#include <common>
+#include <logdepthbuf_pars_fragment>
+vec2 crD(vec2 uv, float tiles, float ang, vec2 ofs, float bias) {                 // возмущение нормали от кратерной текстуры в базисе (T, B)
+  float c = cos(ang), s = sin(ang);
+  vec2 n = texture2D(tCrater, vec2(c * uv.x + s * uv.y, -s * uv.x + c * uv.y) * tiles + ofs, bias).xy * 2.0 - 1.0;
+  n.y = -n.y;
+  return vec2(c * n.x - s * n.y, s * n.x + c * n.y);
+}
+void main() {
+  #include <logdepthbuf_fragment>
+  vec3 N = normalize(vNW), V = normalize(cameraPosition - vPW);
+  float dist = length(cameraPosition - vPW);
+  vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + vec3(1e-4, 0.0, 0.0)), B = cross(N, T);
+  vec2 dn = (1.0 - smoothstep(1500.0, 3000.0, dist)) * crD(vUv, 227.4, 0.0, vec2(0.13, 0.71), 1.5)   // масштабы 48, 9, 1,8 и 0,36 км; сдвиг по мипам гасит мелкие кратеры, дающие «шум» у лимба
+          + 0.7 * (1.0 - smoothstep(90.0, 220.0, dist)) * crD(vUv, 1212.9, 0.6, vec2(0.37, 0.11), 0.0)
+          + 0.45 * (1.0 - smoothstep(60.0, 120.0, dist)) * crD(vUv, 6064.0, 1.9, vec2(0.59, 0.83), 0.0)
+          + 0.35 * (1.0 - smoothstep(12.0, 25.0, dist)) * crD(vUv, 30321.0, 0.9, vec2(0.21, 0.47), 0.0);
+  vec3 Ng = N;
+  N = normalize(N + (T * dn.x + B * dn.y) * 0.9 * mix(0.15, 1.0, smoothstep(0.0, 0.22, dot(Ng, uSun))));   // у терминатора рельеф сглажен: иначе «шум» из освещённых склонов
+  float mu0 = max(max(dot(N, uSun), 0.22 * max(dot(Ng, uSun), 0.0)), 0.0), mu = max(dot(N, V), 0.0);     // тень не совсем чёрная: рассеяние от освещённого рельефа
+  float brdf = mix(mu0, 2.0 * mu0 / (mu0 + mu + 1e-3), 0.65) + 0.018;     // Ломмель — Зеелигер: поверхность Луны рассеивает назад; + слабый свет на ночной стороне
+  float d1 = 1.0 - smoothstep(100.0, 300.0, dist), d2 = 1.0 - smoothstep(600.0, 2500.0, dist);   // вблизи текстура 1024×512 размыта — добавляем мелкую альбедо-детализацию
+  float al = mix(1.0, 0.78 + 0.34 * texture2D(tDetail, vUv * vec2(120.0, 60.0)).r, d1 * 0.6)
+           * mix(1.0, 0.75 + 0.4 * texture2D(tDetail, vUv * vec2(40.0, 20.0) + vec2(0.37, 0.11)).r, d2 * 0.7);
+  gl_FragColor = vec4(texture2D(tMap, vUv).rgb * al * uSunI * brdf, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const VS_SKY = `
+varying vec3 vD;
+#include <common>
+#include <logdepthbuf_pars_vertex>
+void main() {
+  vD = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  #include <logdepthbuf_vertex>
+}`;
+const FS_SKY = `
+uniform vec3 uUp, uSun; uniform float uSky;
+varying vec3 vD;
+#include <common>
+#include <logdepthbuf_pars_fragment>
+void main() {
+  #include <logdepthbuf_fragment>
+  vec3 d = normalize(vD);
+  float h = dot(d, uUp), day = smoothstep(-0.12, 0.2, dot(uSun, uUp));
+  vec3 col = mix(vec3(0.62, 0.76, 0.95) * day + vec3(0.010, 0.012, 0.020), vec3(0.10, 0.28, 0.72) * day + vec3(0.004, 0.006, 0.015), pow(clamp(h, 0.0, 1.0), 0.42));
+  float sd = max(dot(d, uSun), 0.0);
+  col += vec3(1.0, 0.9, 0.75) * (pow(sd, 400.0) * 6.0 + pow(sd, 12.0) * 0.25) * day;
+  gl_FragColor = vec4(col, uSky * smoothstep(-0.06, 0.02, h));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const VS_PATCH = `
+varying vec2 vUv; varying vec2 vUv1; varying vec3 vNW; varying vec3 vPW; varying vec3 vTW; varying vec3 vBW; varying vec3 vC;
+attribute vec2 uv1;
+#include <common>
+#include <logdepthbuf_pars_vertex>
+void main() {
+  vUv = uv; vUv1 = uv1;
+  mat3 m3 = mat3(modelMatrix);
+  vNW = m3 * normal; vTW = m3 * vec3(1.0, 0.0, 0.0); vBW = m3 * vec3(0.0, 0.0, 1.0);
+  #ifdef USE_COLOR
+    vC = color;
+  #else
+    vC = vec3(1.0);
+  #endif
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vPW = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+  #include <logdepthbuf_vertex>
+}`;
+const FS_LUNAR = `
+uniform sampler2D tDetail, tNormal, tAlpha, tCrater; uniform vec3 uSun, uColor; uniform float uSunI, uAmb, uNrm;
+varying vec2 vUv; varying vec2 vUv1; varying vec3 vNW; varying vec3 vPW; varying vec3 vTW; varying vec3 vBW; varying vec3 vC;
+#include <common>
+#include <logdepthbuf_pars_fragment>
+vec2 crD(vec2 uv, float tiles, float ang, vec2 ofs) {                        // возмущение нормали от кратерной текстуры в базисе (T, B)
+  float c = cos(ang), s = sin(ang);
+  vec2 n = texture2D(tCrater, vec2(c * uv.x + s * uv.y, -s * uv.x + c * uv.y) * tiles + ofs).xy * 2.0 - 1.0;
+  n.y = -n.y;
+  return vec2(c * n.x - s * n.y, s * n.x + c * n.y);
+}
+void main() {
+  #include <logdepthbuf_fragment>
+  vec3 N = normalize(vNW), V = normalize(cameraPosition - vPW);
+  float dist = length(cameraPosition - vPW);
+  vec3 T = normalize(vTW), B = normalize(vBW);
+  vec2 puv = vUv1 * 60.0;                                                   // км от центра участка
+  vec2 dn = (1.0 - smoothstep(1500.0, 3000.0, dist)) * crD(puv, 1.0 / 48.0, 0.0, vec2(0.13, 0.71))
+          + 0.7 * (1.0 - smoothstep(300.0, 600.0, dist)) * crD(puv, 1.0 / 9.0, 0.6, vec2(0.37, 0.11))
+          + 0.45 * (1.0 - smoothstep(60.0, 120.0, dist)) * crD(puv, 1.0 / 1.8, 1.9, vec2(0.59, 0.83))
+          + 0.35 * (1.0 - smoothstep(12.0, 25.0, dist)) * crD(puv, 1.0 / 0.36, 0.9, vec2(0.21, 0.47));
+  vec3 nt = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
+  vec3 Ng = N;
+  N = normalize(N + (T * dn.x + B * dn.y) * 0.9 + (T * nt.x + B * nt.y) * uNrm);
+  float mu0 = max(max(dot(N, uSun), 0.22 * max(dot(Ng, uSun), 0.0)), 0.0), mu = max(dot(N, V), 0.0);     // тень не совсем чёрная: рассеяние от освещённого рельефа
+  float brdf = mix(mu0, 2.0 * mu0 / (mu0 + mu + 1e-3), 0.7);
+  vec3 alb = uColor * vC * (0.4 + texture2D(tDetail, vUv).r);
+  gl_FragColor = vec4(alb * (uSunI * brdf + uAmb), texture2D(tAlpha, vUv1).r);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const VS_FX = `
+varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+#include <common>
+#include <logdepthbuf_pars_vertex>
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+  #include <logdepthbuf_vertex>
+}`;
+const FS_PLUME = `
+uniform vec3 uColA, uColB; uniform float uPow, uTime, uSharp;
+varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+#include <common>
+#include <logdepthbuf_pars_fragment>
+void main() {
+  #include <logdepthbuf_fragment>
+  float along = 1.0 - vUv.y;                                                // 0 у среза сопла, 1 на конце факела
+  float core = pow(abs(dot(normalize(vN), normalize(vV))), uSharp);
+  float fall = pow(clamp(vUv.y, 0.0, 1.0), 1.6);
+  float fl = 0.82 + 0.18 * sin(uTime * 47.0 + along * 23.0) * sin(uTime * 31.0 + vUv.x * 12.566);
+  gl_FragColor = vec4(clamp(mix(uColB, uColA, fall * fall) * core * fall * fl * uPow, 0.0, 60.0), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const FS_PLASMA = `
+uniform float uHeat, uTime;
+varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+#include <common>
+#include <logdepthbuf_pars_fragment>
+void main() {
+  #include <logdepthbuf_fragment>
+  float y = clamp(vUv.y, 0.0, 1.0), head = pow(1.0 - y, 2.2);                   // 0 — передняя точка, 1 — конец следа
+  float rim = abs(dot(normalize(vN), normalize(vV)));
+  float n = 0.75 + 0.25 * sin(uTime * 53.0 + y * 40.0) * sin(uTime * 31.0 + vUv.x * 25.13);
+  gl_FragColor = vec4(clamp(mix(vec3(1.0, 0.28, 0.10), vec3(1.0, 0.86, 0.80), head) * (0.25 + 2.6 * head) * pow(rim, 0.8) * n * uHeat, 0.0, 60.0), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+// ---------- небесные тела ----------
+const craterTex = (() => {                    // бесшовная карта нормалей кратерного поля
+  const S = 512, r = rng(7), H = new Float32Array(S * S);
+  for (let i = 0; i < 170; i++) {
+    const R = 3 + 34 * Math.pow(r(), 2.8), cx = r() * S, cy = r() * S, d = R * (0.3 + 0.12 * r());
+    for (let y = Math.floor(cy - 2.2 * R); y <= cy + 2.2 * R; y++) for (let x = Math.floor(cx - 2.2 * R); x <= cx + 2.2 * R; x++) {
+      const q = Math.hypot(x - cx, y - cy) / R; if (q > 2.2) continue;
+      H[(((y % S) + S) % S) * S + (((x % S) + S) % S)] += q < 1 ? d * (-1 + 1.25 * q * q) : d * 0.25 * Math.exp(-(q - 1) * (q - 1) * 4);
+    }
+  }
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), im = g.createImageData(S, S), D = im.data;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const xm = (x + S - 1) % S, xp = (x + 1) % S, ym = (y + S - 1) % S, yp = (y + 1) % S, i = (y * S + x) * 4;
+    D[i] = 128 + 127 * clamp((H[y * S + xm] - H[y * S + xp]) * 0.7, -1, 1); D[i + 1] = 128 + 127 * clamp((H[ym * S + x] - H[yp * S + x]) * 0.7, -1, 1); D[i + 2] = 255; D[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+})();
+const earthU = { tDay: { value: null }, tNight: { value: null }, tSpec: { value: null }, tCloud: { value: null }, tNoise: { value: null }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uTime: { value: 0 } };
+const earth = new THREE.Mesh(new THREE.SphereGeometry(R_E, 192, 96), new THREE.ShaderMaterial({ uniforms: earthU, vertexShader: VS_BODY, fragmentShader: FS_EARTH }));
+const atmoU = { uSun: earthU.uSun, uFade: { value: 1 } };
+const atmo = new THREE.Mesh(new THREE.SphereGeometry(R_E * 1.012, 128, 64), new THREE.ShaderMaterial({ uniforms: atmoU, vertexShader: VS_BODY, fragmentShader: FS_ATMO, side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+const moonU = { tMap: { value: null }, tCrater: { value: craterTex }, tDetail: { value: null }, uSun: earthU.uSun, uSunI: { value: 1.08 } };
+const moon = new THREE.Mesh(new THREE.SphereGeometry(R_M, 160, 80), new THREE.ShaderMaterial({ uniforms: moonU, vertexShader: VS_BODY, fragmentShader: FS_MOON }));
+scene.add(earth, atmo, moon);
+const sunDirV = new THREE.Vector3();
+
+function radialTex(stops, size = 256) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [p, col] of stops) gr.addColorStop(p, col);
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([[0, 'rgba(255,255,255,1)'], [0.05, 'rgba(255,253,244,1)'], [0.09, 'rgba(255,238,200,0.28)'], [0.2, 'rgba(255,220,160,0.035)'], [0.5, 'rgba(255,210,150,0.008)'], [1, 'rgba(255,200,140,0)']]),
+  color: new THREE.Color(9, 8.6, 7.8), blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false }));
+sunSprite.scale.setScalar(0.17); sunSprite.renderOrder = -8; scene.add(sunSprite);
+
+const stars = (() => {
+  const r = rng(1969), N = 9000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), R = 6e5;
+  const gp = eq(Math.cos(27.13 * D2R) * Math.cos(192.86 * D2R), Math.cos(27.13 * D2R) * Math.sin(192.86 * D2R), Math.sin(27.13 * D2R));   // полюс Галактики
+  for (let i = 0; i < N; i++) {
+    let d;
+    for (;;) {
+      const u = r() * 2 - 1, a = r() * 2 * Math.PI, s = Math.sqrt(1 - u * u);
+      d = [s * Math.cos(a), u, s * Math.sin(a)];
+      if (i < 6000 || r() < Math.exp(-(Math.asin(dot(d, gp)) ** 2) / 0.03)) break;      // треть звёзд — в полосе Млечного Пути
+    }
+    const b = 0.22 + 1.7 * Math.pow(r(), 6), k = r();
+    const c = k < 0.14 ? [1, 0.72, 0.5] : k < 0.34 ? [1, 0.9, 0.76] : k < 0.82 ? [1, 1, 1] : [0.76, 0.86, 1];
+    pos.set([d[0] * R, d[1] * R, d[2] * R], i * 3); col.set([c[0] * b, c[1] * b, c[2] * b], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, depthTest: false, depthWrite: false }));
+  p.frustumCulled = false; p.renderOrder = -100;        // фон: рисуется первым, небесные тела и корабли перекрывают его поверх
+  return p;
+})();
+scene.add(stars);
+
+const skyU = { uUp: { value: new THREE.Vector3(0, 1, 0) }, uSun: earthU.uSun, uSky: { value: 0 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ uniforms: skyU, vertexShader: VS_SKY, fragmentShader: FS_SKY, side: THREE.BackSide, transparent: true, depthWrite: false }));
+sky.scale.setScalar(2e4); sky.renderOrder = -10; sky.frustumCulled = false; sky.visible = false; scene.add(sky);
+
+// ---------- процедурные текстуры ----------
+function tileNoise(size, cells, seed, sa = 0, sb = 0) {      // sa, sb — целочисленный сдвиг решётки: убирает заметную «сетку» шума
+  const r = rng(seed), g = new Float32Array(cells * cells), out = new Float32Array(size * size);
+  for (let i = 0; i < g.length; i++) g[i] = r();
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size * cells, v = y / size * cells, fx = u + sa * v, fy = v + sb * u, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), xa = ((x0 % cells) + cells) % cells, ya = ((y0 % cells) + cells) % cells, x1 = (xa + 1) % cells, y1 = (ya + 1) % cells;
+    const a = g[ya * cells + xa], b = g[ya * cells + x1], c = g[y1 * cells + xa], d = g[y1 * cells + x1];
+    out[y * size + x] = a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
+  return out;
+}
+function fbmTile(size, seed, cells0 = 4, oct = 5) {
+  const out = new Float32Array(size * size), SH = [[0, 0], [1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
+  let amp = 0.5, tot = 0;
+  for (let o = 0; o < oct; o++) { const n = tileNoise(size, cells0 << o, seed + o * 17, SH[o % SH.length][0], SH[o % SH.length][1]); for (let i = 0; i < out.length; i++) out[i] += n[i] * amp; tot += amp; amp *= 0.62; }
+  for (let i = 0; i < out.length; i++) out[i] /= tot;
+  return out;
+}
+const det = (() => {                           // мелкий шум: яркость и нормали (тайлится)
+  const S = 512, h = fbmTile(S, 4242, 24, 4), c = document.createElement('canvas'), n = document.createElement('canvas');
+  c.width = c.height = n.width = n.height = S;
+  const gc = c.getContext('2d'), gn = n.getContext('2d'), ic = gc.createImageData(S, S), inn = gn.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x, j = i * 4, g = Math.round(255 * clamp(0.82 + 0.6 * (h[i] - 0.5), 0, 1));
+    ic.data[j] = ic.data[j + 1] = ic.data[j + 2] = g; ic.data[j + 3] = 255;
+    const dx = h[y * S + (x + 1) % S] - h[y * S + (x + S - 1) % S], dy = h[((y + 1) % S) * S + x] - h[((y + S - 1) % S) * S + x];
+    const nx = -dx * 5, ny = -dy * 5, l = Math.hypot(nx, ny, 1);
+    inn.data[j] = (nx / l * 0.5 + 0.5) * 255; inn.data[j + 1] = (ny / l * 0.5 + 0.5) * 255; inn.data[j + 2] = (1 / l * 0.5 + 0.5) * 255; inn.data[j + 3] = 255;
+  }
+  gc.putImageData(ic, 0, 0); gn.putImageData(inn, 0, 0);
+  const map = new THREE.CanvasTexture(c), normal = new THREE.CanvasTexture(n);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, normal]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.anisotropy = 8; }
+  return { map, normal };
+})();
+const alphaTex = radialTex([[0, '#fff'], [0.5, '#fff'], [0.78, '#999'], [1, '#000']]); alphaTex.channel = 1;
+earthU.tNoise.value = det.map;
+moonU.tDetail.value = det.map;
+function smokeTex() {
+  const s = 128, c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d'), img = g.createImageData(s, s), n = fbmTile(s, 77);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const r = Math.hypot((x - s / 2) / (s / 2), (y - s / 2) / (s / 2)), i = (y * s + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = Math.min(255, Math.max(0, 1 - r) ** 2 * (0.3 + 1.2 * n[y * s + x]) * 255);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const SMOKE_TEX = smokeTex();
+function flagTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#f2f2f0' : '#b22234'; g.fillRect(0, i * 160 / 13, 256, 160 / 13 + 1); }
+  g.fillStyle = '#3c3b6e'; g.fillRect(0, 0, 102, 160 * 7 / 13);
+  g.fillStyle = '#fff';
+  for (let r = 0; r < 5; r++) for (let q = 0; q < 6; q++) { g.beginPath(); g.arc(9 + q * 16 + (r % 2) * 8, 9 + r * 16, 2.2, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function chuteTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 32;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 24; i++) { g.fillStyle = i % 2 ? '#e8e4da' : '#d8601c'; g.fillRect(i * 256 / 24, 0, 256 / 24 + 1, 32); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// ---------- местные участки поверхности ----------
+function buildPatch(R, radius, rings, sectors, tile, hFn, cFn) {       // полярная сетка: X — восток, Y — вверх, Z — юг
+  const pos = [], uv = [], uv1 = [], col = [], idx = [];
+  const push = (x, z) => {
+    const c = cFn(x, z);
+    pos.push(x, hFn(x, z) - (x * x + z * z) / (2 * R), z); uv.push(x / tile, z / tile); uv1.push(0.5 + 0.5 * x / radius, 0.5 + 0.5 * z / radius); col.push(c[0], c[1], c[2]);
+  };
+  push(0, 0);
+  for (let i = 1; i <= rings; i++) { const rr = radius * Math.pow(i / rings, 2.4); for (let j = 0; j < sectors; j++) { const a = j / sectors * 2 * Math.PI; push(rr * Math.cos(a), rr * Math.sin(a)); } }
+  for (let j = 0; j < sectors; j++) idx.push(0, 1 + (j + 1) % sectors, 1 + j);
+  for (let i = 1; i < rings; i++) for (let j = 0; j < sectors; j++) {
+    const a = 1 + (i - 1) * sectors + j, b = 1 + (i - 1) * sectors + (j + 1) % sectors, c = 1 + i * sectors + j, d = 1 + i * sectors + (j + 1) % sectors;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('uv1', new THREE.Float32BufferAttribute(uv1, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const coast = z => 1.4 + 0.7 * Math.sin(z / 3.1) + 0.35 * Math.sin(z / 0.9 + 1.3);      // берег Атлантики, км к востоку от стартового стола
+const launchPatch = new THREE.Mesh(buildPatch(R_E, 35, 90, 96, 0.06, () => 0, (x, z) => {
+  const n = noise2(x * 0.35, z * 0.35), n2 = noise2(x * 2.1 + 7, z * 2.1 - 3), sea = smooth((x - coast(z)) / 0.25);
+  return [lerp(lerp(0.07, 0.24, n), 0.010 + 0.01 * n2, sea), lerp(lerp(0.11, 0.20, n), 0.035 + 0.015 * n2, sea), lerp(lerp(0.04, 0.12, n), 0.085 + 0.03 * n2, sea)];
+}), new THREE.MeshStandardMaterial({ map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.45, 0.45), alphaMap: alphaTex, vertexColors: true, transparent: true, roughness: 0.92, metalness: 0 }));
+launchPatch.material.color.setScalar(1 / 0.6); launchPatch.renderOrder = -5; launchPatch.visible = false; scene.add(launchPatch);
+const seaPatch = new THREE.Mesh(buildPatch(R_E, 40, 60, 96, 0.2, () => 0, () => [1, 1, 1]),
+  new THREE.MeshStandardMaterial({ map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.9, 0.9), alphaMap: alphaTex, vertexColors: true, transparent: true, roughness: 0.32, metalness: 0 }));
+seaPatch.material.color.setScalar(1 / 0.6); seaPatch.renderOrder = -5; seaPatch.visible = false; scene.add(seaPatch);
+
+const lunar = (() => {                           // рельеф места посадки: пологие волны и крупные кратеры (мелкие — в шейдере)
+  const r = rng(11), cr = [];
+  for (let i = 0; i < 22; i++) {
+    const dist = 1.6 + r() * 24, a = r() * 2 * Math.PI, R = Math.max(0.22, 0.11 * dist) * (0.8 + 0.6 * r());
+    cr.push({ x: dist * Math.cos(a), z: dist * Math.sin(a), R, d: R * (0.15 + 0.05 * r()) });
+  }
+  const h = (x, z) => {
+    let y = 0.012 * (noise2(x * 0.15, z * 0.15) - 0.5) + 0.005 * (noise2(x * 0.6 + 9, z * 0.6 - 4) - 0.5);
+    for (const c of cr) {
+      const dx = x - c.x, dz = z - c.z, q = (dx * dx + dz * dz) / (c.R * c.R);
+      if (q > 9) continue;
+      const s = Math.sqrt(q);
+      y += s < 1 ? c.d * (-1 + 1.35 * s * s) : c.d * 0.35 * Math.exp(-(s - 1) * (s - 1) * 3);
+    }
+    return y * smooth(Math.hypot(x, z) / 0.08);                                   // площадка под «Орлом» — ровная
+  };
+  const col = (x, z) => {
+    let v = 0.9 + 0.18 * noise2(x * 0.4, z * 0.4) + 0.07 * noise2(x * 1.3 + 3, z * 1.3 - 7);
+    for (const c of cr) { const dx = x - c.x, dz = z - c.z, s = Math.sqrt((dx * dx + dz * dz) / (c.R * c.R)); if (s > 0.8 && s < 2.4) v += 0.16 * Math.exp(-(s - 1) * (s - 1) * 2.5); }
+    return [v, v, v];
+  };
+  return { h, col };
+})();
+const lunarU = { tDetail: { value: det.map }, tNormal: { value: det.normal }, tAlpha: { value: alphaTex }, tCrater: { value: craterTex }, uSun: earthU.uSun, uColor: { value: new THREE.Color(0.16, 0.16, 0.16) }, uSunI: { value: 1.08 }, uAmb: { value: 0.08 }, uNrm: { value: 0.25 } };
+const lunarPatch = new THREE.Mesh(buildPatch(R_M, 30, 150, 144, 0.045, lunar.h, lunar.col), new THREE.ShaderMaterial({ uniforms: lunarU, vertexShader: VS_PATCH, fragmentShader: FS_LUNAR, vertexColors: true, transparent: true }));
+lunarPatch.renderOrder = -5; lunarPatch.visible = false; scene.add(lunarPatch);
+lunarPatch.add((() => {                           // камни
+  const r = rng(5), g = new THREE.Group(), geo = new THREE.IcosahedronGeometry(1, 0), mat = new THREE.MeshStandardMaterial({ color: 0x6b6b6b, roughness: 0.95, flatShading: true });
+  for (let i = 0; i < 70; i++) {
+    const a = r() * 2 * Math.PI, d = 0.006 + r() * r() * 0.13, s = 0.00006 + r() * r() * 0.00045, x = d * Math.cos(a), z = d * Math.sin(a), m = new THREE.Mesh(geo, mat);
+    m.position.set(x, lunar.h(x, z) + s * 0.3, z);
+    m.scale.set(s * (0.7 + r() * 0.8), s * (0.4 + r() * 0.5), s * (0.7 + r() * 0.8)); m.rotation.set(r() * 6, r() * 6, r() * 6);
+    g.add(m);
+  }
+  return g;
+})());
+
+// ---------- модели ----------
+const M = {
+  white: new THREE.MeshStandardMaterial({ color: 0xf3f2ec, roughness: 0.5, metalness: 0.05 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.55, metalness: 0.05 }),
+  alu: new THREE.MeshStandardMaterial({ color: 0xc9cdd3, roughness: 0.34, metalness: 0.85 }),
+  cm: new THREE.MeshStandardMaterial({ color: 0xb6bbc4, roughness: 0.3, metalness: 0.7 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x8e9298, roughness: 0.45, metalness: 0.75 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x2b2c2f, roughness: 0.65, metalness: 0.4 }),
+  bell: new THREE.MeshStandardMaterial({ color: 0x3b3c40, roughness: 0.5, metalness: 0.7, side: THREE.DoubleSide }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xd2a03a, roughness: 0.3, metalness: 1.0 }),
+  grey: new THREE.MeshStandardMaterial({ color: 0x8c8f93, roughness: 0.6, metalness: 0.35 }),
+  red: new THREE.MeshStandardMaterial({ color: 0xb2321e, roughness: 0.6, metalness: 0.2 }),
+  concrete: new THREE.MeshStandardMaterial({ color: 0x8f8f8a, roughness: 0.95, metalness: 0 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.08, metalness: 0.9 }),
+  shield: new THREE.MeshStandardMaterial({ color: 0x6a6259, roughness: 0.85, metalness: 0.05, emissive: 0xff4a14, emissiveIntensity: 0 }),
+  panel: new THREE.MeshStandardMaterial({ color: 0x1a2a55, roughness: 0.3, metalness: 0.5 }),
+};
+function cyl(rTop, rBot, h, mat, y0, seg = 48, open = false) { const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open), mat); m.position.y = y0 + h / 2; return m; }   // y0 — нижний торец
+function box(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
+function stick(a, b, r, mat, seg = 8) {
+  const d = new THREE.Vector3().subVectors(b, a), L = d.length(), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, seg), mat);
+  m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  return m;
+}
+const FIN_GEO = (() => {
+  const s = new THREE.Shape(); s.moveTo(5.4, -93.0); s.lineTo(8.6, -92.2); s.lineTo(8.6, -90.0); s.lineTo(5.4, -87.6); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false }); g.translate(0, 0, -0.15);
+  return g;
+})();
+const SLA_GEO = (() => {                          // панель переходника: четверть конуса, центр панели — в начале координат
+  const g = new THREE.BufferGeometry(), n = 10, pos = [], uv = [], idx = [], half = 43 * DEG;
+  for (let i = 0; i <= n; i++) {
+    const a = -half + 2 * half * i / n, s = Math.sin(a), c = Math.cos(a);
+    pos.push(3.3 * s, -4.1, 3.3 * c - 2.6, 1.95 * s, 4.1, 1.95 * c - 2.6); uv.push(i / n, 0, i / n, 1);
+  }
+  for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+})();
+const SLA_MAT = new THREE.MeshStandardMaterial({ color: 0xf3f2ec, roughness: 0.5, metalness: 0.05, side: THREE.DoubleSide });
+
+function buildS1() {                              // первая ступень S-IC: −97,6 → −57,1 м
+  const g = new THREE.Group(), o = 77.35;
+  g.add(cyl(5.0, 5.0, 36.1, M.white, -93.2 + o));
+  g.add(cyl(5.03, 5.03, 4.5, M.white, -72.0 + o));
+  g.add(cyl(5.04, 5.04, 0.45, M.black, -67.7 + o)); g.add(cyl(5.04, 5.04, 0.45, M.black, -93.2 + o));
+  for (let i = 0; i < 4; i++) {
+    const a = (45 + 90 * i) * DEG, s = Math.sin(a), c = Math.cos(a);
+    for (const [y, h] of [[-91.4, 3.2], [-69.6, 3.2]]) { const b = box(2.4, h, 0.1, M.black, s * 5.02, y + o, c * 5.02); b.rotation.y = a; g.add(b); }
+    const f = cyl(1.7, 2.2, 5.4, M.white, -94.0 + o, 20); f.position.x = s * 4.7; f.position.z = c * 4.7; g.add(f);
+    const fin = new THREE.Mesh(FIN_GEO, M.alu); fin.position.y = o; fin.rotation.y = a - Math.PI / 2; g.add(fin);
+    const e = cyl(0.85, 1.75, 4.4, M.bell, -97.6 + o, 24, true); e.position.x = s * 3.7; e.position.z = c * 3.7; g.add(e);
+  }
+  g.add(cyl(0.85, 1.75, 4.4, M.bell, -97.6 + o, 24, true));
+  return g;
+}
+function buildS2() {                              // вторая ступень S-II: −57,1 → −33,2 м
+  const g = new THREE.Group(), o = 45.15;
+  g.add(cyl(5.0, 5.0, 23.9, M.white, -57.1 + o)); g.add(cyl(5.03, 5.03, 3.8, M.white, -57.1 + o));
+  for (let i = 0; i < 4; i++) { const a = (45 + 90 * i) * DEG, b = box(2.6, 3.8, 0.1, M.black, Math.sin(a) * 5.02, -55.2 + o, Math.cos(a) * 5.02); b.rotation.y = a; g.add(b); }
+  for (let i = 0; i < 5; i++) { const a = (45 + 90 * i) * DEG, r = i < 4 ? 2.5 : 0, e = cyl(0.3, 1.0, 2.4, M.bell, -59.5 + o, 20, true); e.position.x = Math.sin(a) * r; e.position.z = Math.cos(a) * r; g.add(e); }
+  return g;
+}
+function buildS4() {                              // третья ступень S-IVB с приборным отсеком: −33,2 → −15,2 м
+  const g = new THREE.Group(), o = 24.65;
+  g.add(cyl(3.3, 5.0, 5.2, M.white, -33.2 + o)); g.add(cyl(3.3, 3.3, 11.1, M.white, -28.0 + o));
+  g.add(cyl(3.31, 3.31, 0.8, M.black, -16.9 + o)); g.add(cyl(3.3, 3.3, 0.9, M.white, -16.1 + o));
+  g.add(cyl(0.4, 1.15, 2.6, M.bell, -35.8 + o, 24, true));
+  return g;
+}
+function buildLES() {                             // система аварийного спасения: 3,1 → 12,8 м
+  const g = new THREE.Group(), o = -7.95;
+  const truss = cyl(0.34, 0.85, 2.5, M.white, 3.1 + o, 4, true); truss.rotation.y = Math.PI / 4; g.add(truss);
+  g.add(cyl(0.34, 0.34, 4.9, M.white, 5.6 + o, 20)); g.add(cyl(0.36, 0.36, 0.5, M.black, 9.6 + o, 20));
+  g.add(cyl(0.04, 0.34, 2.3, M.white, 10.5 + o, 20));
+  return g;
+}
+function buildCM() {                              // командный модуль: 0 — стык с служебным, +Y к носу
+  const g = new THREE.Group();
+  g.add(cyl(1.95, 1.85, 0.3, M.shield, -0.3)); g.add(cyl(0.52, 1.95, 2.8, M.cm, 0.0));
+  g.add(cyl(0.52, 0.52, 0.3, M.grey, 2.8, 24)); g.add(cyl(0.16, 0.3, 0.8, M.grey, 3.1, 16));     // стыковочное кольцо и зонд
+  for (let i = 0; i < 3; i++) { const a = (90 + 120 * i) * DEG, w = box(0.42, 0.3, 0.05, M.glass, Math.sin(a) * 1.22, 1.45, Math.cos(a) * 1.22); w.rotation.set(-0.47, a, 0, 'YXZ'); g.add(w); }
+  return g;
+}
+function buildSM() {                              // служебный модуль: 0 → −7,2 м (сопло)
+  const g = new THREE.Group();
+  g.add(cyl(1.95, 1.95, 4.4, M.alu, -4.4)); g.add(cyl(1.965, 1.965, 0.9, M.white, -3.6));
+  g.add(cyl(0.3, 1.25, 2.8, M.bell, -7.2, 32, true));
+  for (let i = 0; i < 4; i++) { const a = (45 + 90 * i) * DEG; g.add(box(0.3, 0.55, 0.3, M.steel, Math.sin(a) * 2.05, -0.9, Math.cos(a) * 2.05)); }
+  return g;
+}
+function buildLM() {                              // лунный модуль: 0 — уровень опор, +Y — вверх, +Z — перед (окна, люк, лестница)
+  const g = new THREE.Group(), asc = new THREE.Group(), desc = new THREE.Group(), legs = [];
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 1.65, 8), M.gold); body.position.y = 2.325; body.rotation.y = Math.PI / 8; desc.add(body);
+  desc.add(cyl(0.3, 0.78, 1.0, M.bell, 0.5, 24, true));
+  for (let i = 0; i < 4; i++) {
+    const leg = new THREE.Group(); leg.rotation.y = i * Math.PI / 2;
+    leg.add(box(0.35, 0.35, 0.7, M.gold, 0, 2.6, 2.15));
+    const piv = new THREE.Group(); piv.position.set(0, 2.6, 2.4);
+    piv.add(stick(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -2.6, 2.0), 0.075, M.gold));
+    piv.add(stick(new THREE.Vector3(-0.95, -1.0, -0.45), new THREE.Vector3(0, -1.75, 1.35), 0.04, M.gold));
+    piv.add(stick(new THREE.Vector3(0.95, -1.0, -0.45), new THREE.Vector3(0, -1.75, 1.35), 0.04, M.gold));
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 20), M.gold); pad.position.set(0, -2.56, 2.0); piv.add(pad);
+    if (i === 0) for (let k = 0; k < 8; k++) { const f = 0.14 + 0.1 * k; piv.add(box(0.5, 0.03, 0.03, M.steel, 0, -2.6 * f + 0.06, 2.0 * f + 0.08)); }
+    leg.add(piv); desc.add(leg); legs.push(piv);
+  }
+  desc.add(box(0.9, 0.06, 0.9, M.steel, 0, 3.12, 2.4));
+  const cab = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 2.2, 24), M.grey); cab.rotation.x = Math.PI / 2; cab.position.set(0, 4.5, 0.35); asc.add(cab);
+  asc.add(box(1.9, 1.7, 0.25, M.grey, 0, 4.5, 1.4));
+  asc.add(box(0.55, 0.5, 0.06, M.glass, -0.5, 4.85, 1.54)); asc.add(box(0.55, 0.5, 0.06, M.glass, 0.5, 4.85, 1.54));
+  asc.add(box(0.8, 0.8, 0.06, M.dark, 0, 3.95, 1.54));
+  asc.add(box(2.3, 1.9, 1.5, M.grey, 0, 4.3, -0.75)); asc.add(box(1.5, 1.3, 0.8, M.dark, 0, 4.15, -1.85));
+  for (const sx of [-1, 1]) { const tk = new THREE.Mesh(new THREE.SphereGeometry(0.8, 20, 14), M.gold); tk.position.set(sx * 1.4, 4.15, -0.3); asc.add(tk); }
+  asc.add(cyl(0.42, 0.42, 0.85, M.grey, 5.75, 20)); asc.add(cyl(0.5, 0.42, 0.4, M.grey, 6.6, 20));    // стыковочный туннель
+  for (let i = 0; i < 4; i++) { const a = (45 + 90 * i) * DEG; asc.add(box(0.3, 0.3, 0.3, M.steel, Math.sin(a) * 1.45, 5.0, Math.cos(a) * 1.25 - 0.3)); }
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 8, 0, 2 * Math.PI, 0, 1.0), M.steel); dish.rotation.x = Math.PI; dish.position.set(0.9, 5.75, 0.9); asc.add(dish);
+  const bell = cyl(0.22, 0.55, 0.7, M.bell, 2.6, 20, true); bell.position.z = -0.7; asc.add(bell);
+  g.add(desc, asc);
+  return { g, asc, desc, legs };
+}
+function buildChute(R, len, spread, n) {          // парашют: +Y — к куполам
+  const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ map: chuteTex(), side: THREE.DoubleSide, roughness: 0.9 });
+  for (let i = 0; i < n; i++) {
+    const a = n === 1 ? 0 : i / n * 2 * Math.PI + 0.5, ox = n === 1 ? 0 : Math.cos(a) * spread, oz = n === 1 ? 0 : Math.sin(a) * spread;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 28, 10, 0, 2 * Math.PI, 0, 1.2), mat);
+    dome.position.set(ox, 3.1 + len + R * 0.45, oz); g.add(dome);
+    const ry = dome.position.y + R * Math.cos(1.2), rr = R * Math.sin(1.2);
+    for (let k = 0; k < 6; k++) { const b = k / 6 * 2 * Math.PI; g.add(stick(new THREE.Vector3(0, 3.1, 0), new THREE.Vector3(ox + Math.cos(b) * rr, ry, oz + Math.sin(b) * rr), 0.025, M.steel, 4)); }
+  }
+  return g;
+}
+const gS1 = buildS1(), gS2 = buildS2(), gS4 = buildS4(), gLES = buildLES(), gCM = buildCM(), gSM = buildSM();
+const lmParts = buildLM(), gLM = lmParts.g, lmSite = buildLM().desc;
+const gSLA = [0, 1, 2, 3].map(i => { const g = new THREE.Group(), m = new THREE.Mesh(SLA_GEO, SLA_MAT); m.rotation.y = (45 + 90 * i) * DEG; g.add(m); return g; });
+for (const g of [gS1, gS2, gS4, gLES, gCM, gSM, gLM, ...gSLA]) { g.visible = false; g.traverse(o => { o.frustumCulled = false; }); scene.add(g); }
+
+// стартовый комплекс: +Y — вверх, +Z — север, +X — запад; начало координат — точка старта
+const padGroup = new THREE.Group();
+const padArms = [];
+(() => {
+  const base = -97.6, top = 18.2, cz = 18.5, half = 6, levels = 9, dh = (top - base) / levels;
+  padGroup.add(box(49, 7.6, 41, M.concrete, 0, base - 3.85, 6));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) padGroup.add(box(0.9, top - base, 0.9, M.red, sx * half, (top + base) / 2, cz + sz * half));
+  for (let i = 1; i <= levels; i++) {
+    const y = base + i * dh;
+    padGroup.add(box(2 * half, 0.5, 0.5, M.red, 0, y, cz - half)); padGroup.add(box(2 * half, 0.5, 0.5, M.red, 0, y, cz + half));
+    padGroup.add(box(0.5, 0.5, 2 * half, M.red, -half, y, cz)); padGroup.add(box(0.5, 0.5, 2 * half, M.red, half, y, cz));
+    if (i < levels) for (const [x, z, ry] of [[0, cz - half, 0], [0, cz + half, 0], [-half, cz, Math.PI / 2], [half, cz, Math.PI / 2]]) {
+      const d = stick(new THREE.Vector3(-half, y, 0), new THREE.Vector3(half, y + dh, 0), 0.16, M.red, 6);
+      d.position.x += x; d.position.z += z; d.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry)); padGroup.add(d);
+    }
+  }
+  for (const y of [-85, -70, -50, -40, -26, -18, -3, 1.5, 7]) {             // кабель-мачты
+    const arm = new THREE.Group(); arm.position.set(0, y, cz - half); arm.add(box(1.2, 1.2, 7.5, M.red, 0, 0, -3.75)); padGroup.add(arm); padArms.push(arm);
+  }
+  padGroup.add(box(4, 3, 30, M.red, 0, top + 1.5, cz - 6)); padGroup.add(cyl(0.15, 0.3, 22, M.white, top + 3, 8).translateZ(cz));
+  const apron = new THREE.Mesh(new THREE.CircleGeometry(420, 64), M.concrete); apron.rotation.x = -Math.PI / 2; apron.position.y = base - 7.45; padGroup.add(apron);
+  padGroup.traverse(o => { o.frustumCulled = false; });
+  padGroup.visible = false; scene.add(padGroup);
+})();
+
+// место посадки: посадочная ступень (после взлёта), флаг, приборы
+const siteGroup = new THREE.Group();
+const siteFlag = new THREE.Group(), siteEASEP = new THREE.Group();
+(() => {
+  siteFlag.add(stick(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 2.5, 0), 0.02, M.steel));
+  siteFlag.add(stick(new THREE.Vector3(0, 2.5, 0), new THREE.Vector3(1.5, 2.5, 0), 0.015, M.steel));
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.95), new THREE.MeshStandardMaterial({ map: flagTex(), side: THREE.DoubleSide, roughness: 0.9 }));
+  cloth.position.set(0.76, 2.0, 0); siteFlag.add(cloth);
+  siteFlag.position.set(-3.2, 0, 6.5); siteFlag.rotation.y = 0.6;
+  siteEASEP.add(box(0.6, 0.4, 0.6, M.gold, 4.5, 0.2, 8)); siteEASEP.add(box(0.9, 0.03, 0.5, M.panel, 3.75, 0.3, 8)); siteEASEP.add(box(0.9, 0.03, 0.5, M.panel, 5.25, 0.3, 8));
+  const rr = box(0.5, 0.5, 0.1, M.panel, 6.5, 0.35, 10.5); rr.rotation.x = -0.6; siteEASEP.add(rr); siteEASEP.add(box(0.5, 0.12, 0.5, M.steel, 6.5, 0.06, 10.5));
+  siteGroup.add(lmSite, siteFlag, siteEASEP);
+  siteGroup.traverse(o => { o.frustumCulled = false; });
+  siteGroup.visible = false; scene.add(siteGroup);
+})();
+
+// ---------- эффекты ----------
+function makePlume(r0, r1, len, colA, colB, gain, sharp = 1.6) {          // факел двигателя: срез сопла в начале координат, струя вдоль −Y
+  const geo = new THREE.CylinderGeometry(r0, r1, len, 28, 12, true); geo.translate(0, -len / 2, 0);
+  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uColA: { value: new THREE.Color(...colA) }, uColB: { value: new THREE.Color(...colB) }, uPow: { value: 0 }, uTime: { value: 0 }, uSharp: { value: sharp } },
+    vertexShader: VS_FX, fragmentShader: FS_PLUME, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  m.renderOrder = 6; m.frustumCulled = false; m.visible = false; m.userData.gain = gain;
+  return m;
+}
+function setPlume(list, k, now) {
+  for (const p of list) { p.visible = k > 0.01; if (!p.visible) continue; p.material.uniforms.uPow.value = k * p.userData.gain; p.material.uniforms.uTime.value = now; p.scale.set(1, 0.35 + 0.65 * k, 1); }
+}
+const F1 = [[0, 0], ...[0, 1, 2, 3].map(i => [Math.sin((45 + 90 * i) * DEG) * 3.7, Math.cos((45 + 90 * i) * DEG) * 3.7])];
+const plF1 = F1.map(([x, z]) => { const p = makePlume(1.7, 3.4, 150, [3.2, 2.5, 1.3], [1.6, 0.5, 0.12], 1.0, 1.3); p.position.set(x, -97.6 + 77.35, z); gS1.add(p); return p; });
+const plJ2 = [[0, 0], ...[0, 1, 2, 3].map(i => [Math.sin((45 + 90 * i) * DEG) * 2.5, Math.cos((45 + 90 * i) * DEG) * 2.5])]
+  .map(([x, z]) => { const p = makePlume(0.95, 2.0, 46, [1.8, 2.0, 2.4], [0.5, 0.6, 1.4], 1.0, 1.3); p.position.set(x, -59.5 + 45.15, z); gS2.add(p); return p; });
+const plJ2b = [makePlume(1.1, 2.4, 50, [1.9, 2.1, 2.5], [0.5, 0.6, 1.4], 1.15, 1.3)]; plJ2b[0].position.y = -35.8 + 24.65; gS4.add(plJ2b[0]);
+const plLES = [makePlume(0.3, 0.7, 14, [2.4, 2.0, 1.4], [1.4, 0.6, 0.2], 1.0, 1.4)]; plLES[0].position.y = 5.6 - 7.95; gLES.add(plLES[0]);
+const plSPS = [makePlume(1.2, 2.4, 20, [0.9, 1.0, 1.3], [0.25, 0.32, 0.8], 0.5, 1.4)]; plSPS[0].position.y = -7.2; gSM.add(plSPS[0]);
+const plDPS = [makePlume(0.75, 1.3, 9, [1.6, 1.3, 1.0], [0.6, 0.5, 1.0], 0.8, 1.4)]; plDPS[0].position.y = 0.5; lmParts.desc.add(plDPS[0]);
+const plAPS = [makePlume(0.5, 0.9, 6, [2.2, 1.9, 1.4], [1.2, 0.5, 0.25], 0.6, 1.4)]; plAPS[0].position.set(0, 2.6, -0.7); lmParts.asc.add(plAPS[0]);
+
+const smoke = [];
+for (let i = 0; i < 150; i++) {
+  const r = rng(300 + i), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMOKE_TEX, color: 0xcfcbc4, transparent: true, depthWrite: false, opacity: 0 }));
+  s.renderOrder = 5; s.visible = false; padGroup.add(s);
+  smoke.push({ s, t0: -8.9 + r() * 10, side: r() < 0.5 ? -1 : 1, ang: (r() - 0.5) * 1.2, v: 10 + r() * 34, rise: 1 + r() * 7, size: 8 + r() * 22, life: 10 + r() * 10, rot: r() * 6.28 });
+}
+function updateSmoke(t) {                         // дым и пар из газоотводного канала при старте
+  for (const p of smoke) {
+    const tau = t - p.t0;
+    if (tau <= 0 || tau > p.life + 6) { p.s.visible = false; continue; }
+    const d = 26 + p.v * tau;
+    p.s.visible = true;
+    p.s.position.set(p.side * d * Math.cos(p.ang), -105.2 + p.rise * tau + 0.02 * tau * tau, d * Math.sin(p.ang));
+    const sz = p.size + 5 * tau; p.s.scale.set(sz, sz, 1);
+    p.s.material.opacity = 0.2 * smooth(tau / 1.2) * (1 - smooth((tau - p.life) / 6)); p.s.material.rotation = p.rot + tau * 0.05;
+  }
+}
+const trail = [];
+for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMOKE_TEX, color: 0xdedbd4, transparent: true, depthWrite: false, opacity: 0 })); s.renderOrder = 5; s.visible = false; scene.add(s); trail.push(s); }
+function updateTrail(t, f) {                      // дымный след первой ступени
+  for (let i = 0; i < trail.length; i++) {
+    const tau = (i + 0.5) * 0.9, tt = t - tau, s = trail[i];
+    if (tt < 0.5 || t > 130) { s.visible = false; continue; }
+    const p = traj(tt), sz = 0.02 + 0.009 * tau + 0.0003 * tau * tau;
+    s.visible = true; s.position.set(p[0] - f[0], p[1] - f[1], p[2] - f[2]); s.scale.set(sz, sz, 1);
+    s.material.opacity = 0.4 * smooth(tt / 3) * (1 - smooth((t - 70) / 60)) * (1 - 0.6 * i / trail.length); s.material.rotation = i * 1.7;
+  }
+}
+
+const plasmaU = { uHeat: { value: 0 }, uTime: { value: 0 } };
+const plasma = new THREE.Mesh(new THREE.LatheGeometry([[0, -1.1], [0.9, -0.95], [1.7, -0.6], [2.3, -0.1], [2.7, 0.8], [2.8, 2.2], [2.5, 5], [1.9, 9], [1.2, 15], [0.5, 24]].map(([x, y]) => new THREE.Vector2(x, y)), 40),
+  new THREE.ShaderMaterial({ uniforms: plasmaU, vertexShader: VS_FX, fragmentShader: FS_PLASMA, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+plasma.renderOrder = 6; plasma.frustumCulled = false; plasma.visible = false; gCM.add(plasma);
+const chutesDrogue = buildChute(2.5, 20, 0, 1), chutesMain = buildChute(12.7, 26, 9, 3);
+chutesDrogue.visible = chutesMain.visible = false; gCM.add(chutesDrogue, chutesMain);
+
+// тень «Орла» на грунте: проекция геометрии вдоль лучей Солнца на плоскость у опор
+const lmShadow = new THREE.Group(); lmShadow.matrixAutoUpdate = false; lmShadow.visible = false; scene.add(lmShadow);
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide,
+  stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp });
+const shadowSrc = [];
+gLM.traverse(o => {
+  if (!o.isMesh || !o.material.isMeshStandardMaterial) return;
+  const m = new THREE.Mesh(o.geometry, shadowMat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 2; lmShadow.add(m);
+  let p = o, desc = false; while (p) { if (p === lmParts.desc) desc = true; p = p.parent; }
+  shadowSrc.push({ src: o, m, desc });
+});
+const _n = new THREE.Vector3(), _L = new THREE.Vector3(), _p0 = new THREE.Vector3();
+function updateShadow(S, up, f, t) {
+  const alt = len(sub(S.lm.pos, add(moonPos(t), mul(up, R_M)))) * 1000;           // м над грунтом
+  const k = smooth((3 - alt) / 2.5) * (1 - smooth((t - T.ASC) / 1.5));
+  lmShadow.visible = S.lm.vis && t >= T.PDI && k > 0.01;
+  if (!lmShadow.visible) return;
+  shadowMat.opacity = 0.62 * k;
+  gLM.updateMatrixWorld(true);
+  _n.set(up[0], up[1], up[2]); _L.copy(sunDirV).negate(); _p0.set(S.lm.pos[0] - f[0], S.lm.pos[1] - f[1], S.lm.pos[2] - f[2]);
+  const nl = _n.dot(_L), d = _n.dot(_p0) - 0.00003;
+  _m4.set(1 - _L.x * _n.x / nl, -_L.x * _n.y / nl, -_L.x * _n.z / nl, _L.x * d / nl,
+          -_L.y * _n.x / nl, 1 - _L.y * _n.y / nl, -_L.y * _n.z / nl, _L.y * d / nl,
+          -_L.z * _n.x / nl, -_L.z * _n.y / nl, 1 - _L.z * _n.z / nl, _L.z * d / nl, 0, 0, 0, 1);
+  for (const s of shadowSrc) { s.m.visible = !s.desc || t < T.ASC; s.m.matrix.multiplyMatrices(_m4, s.src.matrixWorld); }
+}
+
+// ---------- этапы миссии ----------
+const PH = [
+  { t0: -8.9, t1: 0, rate: 1, name: 'Зажигание', desc: 'Двигатели F-1 первой ступени набирают полную тягу. Старт через 8,9 секунды.', cam: { az: 40, el: -4, dist: 0.34, off: [0, -45, 0] } },
+  { t0: 0, t1: T.S1SEP, rate: t => lerp(1, 4, t / T.S1SEP), name: 'Первая ступень (S-IC)', desc: 'Пять двигателей F-1 поднимают ракету массой 2 800 тонн. Через 2 мин 41 с первая ступень отделится.', cam: { az: 40, el: -5, dist: 0.30, off: [0, -45, 0] } },
+  { t0: T.S1SEP, t1: T.S2SEP, rate: t => lerp(6, 8, (t - T.S1SEP) / (T.S2SEP - T.S1SEP)), name: 'Вторая ступень (S-II)', desc: 'Пять двигателей J-2 на жидком водороде. Сброшена система аварийного спасения.', cam: { az: 50, el: 6, dist: 0.22, off: [0, -22, 0] } },
+  { t0: T.S2SEP, t1: T.INS, rate: 10, name: 'Третья ступень (S-IVB): выход на орбиту', desc: 'Один двигатель J-2 выводит корабль на околоземную орбиту высотой 185 км.', cam: { az: 50, el: 10, dist: 0.18, off: [0, -15, 0] } },
+  { t0: T.INS, t1: C.tTli, rate: t => lerp(150, 230, (t - T.INS) / (C.tTli - T.INS)), name: 'Околоземная орбита', desc: 'Полтора витка вокруг Земли. Экипаж проверяет системы корабля перед разгоном к Луне.', cam: { az: 40, el: 14, dist: 0.12, off: [0, -15, 0] } },
+  { t0: C.tTli, t1: C.tTli + 357, rate: 12, name: 'Разгон к Луне (TLI)', desc: 'Двигатель третьей ступени работает 5 мин 57 с и разгоняет корабль до 10,8 км/с.', cam: { az: 60, el: 8, dist: 0.13, off: [0, -15, 0] } },
+  { t0: C.tTli + 357, t1: T.CSMSEP, rate: 300, name: 'Начало перелёта', desc: 'Корабль покидает околоземную орбиту. Земля остаётся позади.', cam: { az: 50, el: 12, dist: 0.14, off: [0, -15, 0] } },
+  { t0: T.CSMSEP, t1: T.DOCK1, rate: 20, name: 'Перестыковка', desc: 'Командный модуль отделяется, разворачивается на 180° и стыкуется с лунным модулем.', cam: { az: 40, el: 5, dist: 0.085, off: [0, 0, 0] } },
+  { t0: T.DOCK1, t1: T.EXTRACT, rate: 120, name: 'Извлечение «Орла»', desc: '«Колумбия» вытягивает лунный модуль из переходника.', cam: { az: 40, el: 8, dist: 0.075, off: [0, 0, 0] } },
+  { t0: T.EXTRACT, t1: 140000, rate: 5000, name: 'Перелёт к Луне: Земля позади', desc: 'Три дня свободного полёта. Земля уменьшается, Луна растёт.', cam: { az: 40, el: 78, dist: 0.06, off: [0, 5, 0] } },
+  { t0: 140000, t1: T.LOI0, rate: 5000, name: 'Перелёт к Луне: Луна впереди', desc: 'Корабль приближается к Луне. Впереди — торможение на обратной стороне.', cam: { az: 40, el: -76, dist: 0.06, off: [0, 5, 0] } },
+  { t0: T.LOI0, t1: T.LOI1, rate: 8, name: 'Торможение у Луны (LOI-1)', desc: 'Двигатель служебного модуля гасит скорость: корабль выходит на окололунную орбиту.', cam: { az: 50, el: 20, dist: 0.055, off: [0, 5, 0] } },
+  { t0: T.LOI1, t1: C.tP2, rate: t => lerp(200, 300, (t - T.LOI1) / (C.tP2 - T.LOI1)), name: 'Эллиптическая орбита', desc: 'Два витка вокруг Луны с апоселением 293 км. Затем — переход на круговую орбиту.', cam: { az: 40, el: 14, dist: 0.05, off: [0, 5, 0] } },
+  { t0: C.tP2, t1: T.UNDOCK, rate: 2400, name: 'Круговая орбита вокруг Луны', desc: 'Высота 111 км. «Орёл» готов к отделению и посадке.', cam: { az: 40, el: 16, dist: 0.05, off: [0, 5, 0] } },
+  { t0: T.UNDOCK, t1: T.PDI, rate: 200, prim: 'lm', name: 'Расстыковка и снижение', desc: '«Орёл» отделяется от «Колумбии» и переходит на орбиту снижения.', cam: { az: 40, el: 14, dist: 0.045, off: [0, 3.5, 0] } },
+  { t0: T.PDI, t1: T.LAND - 60, rate: 20, prim: 'lm', name: 'Посадка: торможение', desc: 'Двигатель посадочной ступени гасит скорость. Армстронг и Олдрин ведут «Орла» к Море Спокойствия.', cam: { az: 50, el: 18, dist: 0.04, off: [0, 3.5, 0] } },
+  { t0: T.LAND - 60, t1: T.LAND, rate: 4, prim: 'lm', name: 'Посадка: последние метры', desc: 'Контакт с поверхностью. «Хьюстон, база Спокойствия. Орёл сел».', cam: { az: 70, el: 4, dist: 0.032, off: [0, 3.5, 0] } },
+  { t0: T.LAND, t1: T.ASC, rate: 3000, prim: 'lm', name: 'На поверхности Луны', desc: 'Первые шаги человека на Луне: флаг, приборы, пробы грунта.', cam: { az: 145, el: 3, dist: 0.03, off: [0, 3.2, 0] } },
+  { t0: T.ASC, t1: T.ASC + 435, rate: 15, prim: 'lm', name: 'Взлёт с Луны', desc: 'Взлётная ступень «Орла» поднимается на встречу с «Колумбией».', cam: { az: 50, el: 4, dist: 0.03, off: [0, 4.5, 0] } },
+  { t0: T.ASC + 435, t1: T.DOCK2, rate: 250, prim: 'lm', name: 'Сближение и стыковка', desc: 'Фазирующая орбита, перелёт и стыковка с «Колумбией» на окололунной орбите.', cam: { az: 40, el: 14, dist: 0.04, off: [0, 4.5, 0] } },
+  { t0: T.DOCK2, t1: T.TEI0, rate: 2000, name: 'Сброс «Орла»', desc: 'Взлётная ступень оставлена на орбите. «Колумбия» готовится к возвращению.', cam: { az: 40, el: 14, dist: 0.04, off: [0, 2, 0] } },
+  { t0: T.TEI0, t1: T.TEI1, rate: 6, name: 'Разгон к Земле (TEI)', desc: 'Двигатель служебного модуля разгоняет корабль для возвращения к Земле.', cam: { az: 60, el: 14, dist: 0.045, off: [0, 0, 0] } },
+  { t0: T.TEI1, t1: 590000, rate: 4000, name: 'Возвращение: Луна позади', desc: 'Луна уменьшается. Корабль летит к Земле.', cam: { az: 40, el: -76, dist: 0.05, off: [0, 0, 0] } },
+  { t0: 590000, t1: T.CMSEP, rate: 4000, name: 'Возвращение: Земля впереди', desc: 'Земля растёт. Впереди — вход в атмосферу со скоростью 11 км/с.', cam: { az: 40, el: 76, dist: 0.05, off: [0, 0, 0] } },
+  { t0: T.CMSEP, t1: T.ENTRY, rate: 200, name: 'Отделение служебного модуля', desc: 'Командный модуль отделяется от служебного и разворачивается теплозащитой вперёд.', cam: { az: 40, el: 12, dist: 0.03, off: [0, 1.5, 0] } },
+  { t0: T.ENTRY, t1: T.ENTRY + 269, rate: 25, name: 'Вход в атмосферу', desc: 'Плазма и торможение: скорость падает с 11 до 0,2 км/с.', cam: { az: 60, el: -6, dist: 0.035, off: [0, 1.5, 0] } },
+  { t0: T.ENTRY + 269, t1: T.SPLASH, rate: 25, name: 'Парашюты и посадка на воду', desc: 'Вытяжной, затем три основных парашюта — и посадка в Тихий океан.', cam: { az: 50, el: -4, dist: 0.09, off: [0, 12, 0] } },
+  { t0: T.SPLASH, t1: Infinity, rate: 1, name: 'Миссия завершена', desc: 'Экипаж: Нил Армстронг, Майкл Коллинз, Базз Олдрин. 20 июля 1969 года.', cam: { az: 50, el: -4, dist: 0.09, off: [0, 12, 0] } },
+];
+const HUES = [12, 18, 24, 30, 205, 215, 225, 235, 245, 255, 265, 275, 200, 190, 40, 45, 35, 32, 30, 180, 170, 160, 150, 140, 130, 120, 120, 120];
+const SPEEDS = [0.25, 0.5, 1, 2], T0 = -8.9, T_END = T.SPLASH + 45;
+const el = { clock: $('clock'), phase: $('phase'), desc: $('desc'), alt: $('tAlt'), vel: $('tVel'), moon: $('tMoon'), earth: $('tEarth'), rate: $('tRate'), lAlt: $('lAlt'),
+  cur: $('tl-cur'), num: $('tl-num'), head: $('head'), segs: $('segs'), play: $('bPlay'), end: $('end'), load: $('loading'), tl: $('timeline') };
+const phaseIndex = x => { for (let i = 0; i < PH.length; i++) if (x < PH[i].t1) return i; return PH.length - 1; };
+const rateOf = (P, x) => typeof P.rate === 'function' ? P.rate(x) : P.rate;
+let tlTot = 0;
+PH.forEach((p, i) => {
+  const d = p.t1 - p.t0; p.w = Math.max(Math.pow(isFinite(d) ? d : 60, 0.4), 9); p.x0 = tlTot; tlTot += p.w; p.x1 = tlTot;
+});
+PH.forEach((p, i) => {
+  const d = document.createElement('div'); d.className = 'seg'; d.style.flexGrow = p.w; d.style.background = `hsl(${HUES[i]} 60% 45%)`; d.title = p.name; el.segs.appendChild(d); p.seg = d;
+});
+PH.forEach(p => { p.x0 /= tlTot; p.x1 /= tlTot; });
+
+// ---------- камера ----------
+const cam = { az: 0, el: 0, dist: 0.3, auto: true, init: false, up: new THREE.Vector3(0, 1, 0), ref: new THREE.Vector3(0, 0, 1), off: new THREE.Vector3(), tgt: new THREE.Vector3() };
+function updateCamera(S, P, dt, f, upF, sd) {
+  const prim = t < T.CSMSEP ? S.stack : P.prim === 'lm' ? S.lm : S.csm;
+  if (!cam.init) {
+    cam.up.set(upF[0], upF[1], upF[2]);
+    const r0 = proj(sd, upF);
+    if (len(r0) > 1e-3) cam.ref.set(r0[0], r0[1], r0[2]).normalize();
+    cam.az = P.cam.az * DEG; cam.el = P.cam.el * DEG; cam.dist = P.cam.dist; cam.init = true;
+  }
+  cam.up.lerp(V(upF), 1 - Math.exp(-dt * 3.5)).normalize();
+  const r = proj(sd, upF), lr = len(r);
+  if (lr > 0.25) cam.ref.lerp(V(mul(r, 1 / lr)), 1 - Math.exp(-dt * 1.3));       // опорное направление — азимут Солнца: корабль освещён со стороны камеры
+  cam.ref.addScaledVector(cam.up, -cam.ref.dot(cam.up)).normalize();
+  const def = P.cam, k = 1 - Math.exp(-dt * 1.5);
+  if (cam.auto) {
+    let da = def.az * DEG - cam.az; da = Math.atan2(Math.sin(da), Math.cos(da));
+    cam.az += da * k; cam.el += (def.el * DEG - cam.el) * k; cam.dist *= Math.pow(def.dist / cam.dist, k);
+  }
+  cam.off.lerp(new THREE.Vector3(def.off[0] * KM, def.off[1] * KM, def.off[2] * KM), 1 - Math.exp(-dt * 2.5));
+  _ay.set(prim.axis[0], prim.axis[1], prim.axis[2]); _az.set(prim.front[0], prim.front[1], prim.front[2]); _ax.crossVectors(_ay, _az).normalize(); _az.crossVectors(_ax, _ay);
+  cam.tgt.set(S.focus[0] - f[0], S.focus[1] - f[1], S.focus[2] - f[2]).addScaledVector(_ax, cam.off.x).addScaledVector(_ay, cam.off.y).addScaledVector(_az, cam.off.z);
+  const ce = Math.cos(cam.el);
+  _right.crossVectors(cam.ref, cam.up);
+  camera.position.copy(cam.tgt).addScaledVector(cam.ref, Math.cos(cam.az) * ce * cam.dist).addScaledVector(_right, Math.sin(cam.az) * ce * cam.dist).addScaledVector(cam.up, Math.sin(cam.el) * cam.dist);
+  camera.up.copy(cam.up); camera.lookAt(cam.tgt);
+}
+
+// ---------- обновление сцены ----------
+let t = T0, playing = true, spd = 2, curPh = -1, realT = 0;
+const _up = new THREE.Vector3(), _e = new THREE.Vector3();
+function update(dt) {
+  const S = mission(t), f = S.focus, mp = moonPos(t), sd = sunDir(t), B = moonBasis(t);
+  const ph = phaseIndex(t), P = PH[ph];
+  // небесные тела
+  earth.position.set(-f[0], -f[1], -f[2]); earth.rotation.y = gmst(t); atmo.position.copy(earth.position);
+  moon.position.set(mp[0] - f[0], mp[1] - f[1], mp[2] - f[2]);
+  moon.quaternion.setFromRotationMatrix(_m4.makeBasis(V(B[0]), V(B[2]), V(mul(B[1], -1))));
+  sunDirV.set(sd[0], sd[1], sd[2]);
+  sun.position.copy(sunDirV).multiplyScalar(2000); sunSprite.position.copy(sunDirV).multiplyScalar(1e6);
+  earthU.uSun.value.copy(sunDirV); earthU.uTime.value = t;
+  // корабли
+  place(gCM, S.csm, f); gCM.visible = true; place(gSM, S.sm, f); gSM.visible = S.sm.vis;
+  place(gS1, S.s1, f); gS1.visible = S.s1.vis; place(gS2, S.s2, f); gS2.visible = S.s2.vis;
+  place(gS4, S.s4, f); gS4.visible = S.s4.vis; place(gLES, S.les, f); gLES.visible = S.les.vis;
+  S.sla.forEach((p, i) => { place(gSLA[i], p, f); gSLA[i].visible = p.vis; });
+  place(gLM, S.lm, f); gLM.visible = S.lm.vis;
+  lmParts.desc.visible = t < T.ASC;
+  const fold = 1 - smooth((t - 13600) / 800); lmParts.legs.forEach(l => { l.rotation.x = fold * 50 * DEG; });
+  // двигатели
+  const bn = S.burn;
+  setPlume(plF1, bn.f1, realT); setPlume(plJ2, bn.j2s2, realT); setPlume(plJ2b, bn.j2s4, realT); setPlume(plSPS, bn.sps, realT);
+  setPlume(plDPS, bn.dps, realT); setPlume(plAPS, t > T.ASC + 3 ? bn.aps : 0, realT); setPlume(plLES, ramp(T.LES, T.LES + 7, 0.5), realT);
+  flameLight.intensity = 0.06 * bn.f1;
+  flameLight.position.set(S.csm.pos[0] - f[0] + S.csm.axis[0] * -0.1, S.csm.pos[1] - f[1] + S.csm.axis[1] * -0.1, S.csm.pos[2] - f[2] + S.csm.axis[2] * -0.1);
+  // вход в атмосферу и парашюты
+  const heat = smooth((t - T.ENTRY - 2) / 8) * (1 - smooth((t - T.ENTRY - 95) / 80));
+  plasma.visible = heat > 0.01; plasmaU.uHeat.value = heat; plasmaU.uTime.value = realT; M.shield.emissiveIntensity = 1.4 * heat;
+  const night = t > T.CMSEP ? smooth(-dot(S.up, sd) / 0.2) : 0, la = S.csm.axis, lp = S.csm.pos;                       // Солнце под горизонтом — включаем прожекторы
+  lamp.intensity = (t > T.SPLASH - 20 ? 1.1 : 1.6) * night * (1 - heat) + 3.0 * heat; lamp.color.setRGB(1, 1 - 0.45 * heat, 1 - 0.75 * heat);
+  lamp.position.set(lp[0] - f[0] + S.up[0] * 0.012 * (1 - heat) - la[0] * 0.004 * heat, lp[1] - f[1] + S.up[1] * 0.012 * (1 - heat) - la[1] * 0.004 * heat, lp[2] - f[2] + S.up[2] * 0.012 * (1 - heat) - la[2] * 0.004 * heat);
+  const dr = ramp(T.ENTRY + 269, T.ENTRY + 690, 3), mn = ramp(T.ENTRY + 682, 1e9, 4);
+  chutesDrogue.visible = dr > 0.01; chutesDrogue.scale.setScalar(0.15 + 0.85 * dr);
+  chutesMain.visible = mn > 0.01; chutesMain.scale.setScalar(0.15 + 0.85 * mn);
+  // стартовый комплекс
+  const padOn = t < 150;
+  padGroup.visible = launchPatch.visible = padOn;
+  if (padOn) {
+    const th = OMEGA_E * t, up = rotZ(G.cape0, th), north = rotZ(G.nUp, th), pos = mul(up, R_E);
+    place(padGroup, { pos, axis: up, front: north }, f, KM);
+    place(launchPatch, { pos: sub(pos, mul(up, 0.1052)), axis: up, front: mul(north, -1) }, f, 1);
+    padArms.forEach((a, i) => { a.rotation.y = (i >= 6 ? 1 : smooth((t - 0.2) / 2.5)) * 1.75; });
+    updateSmoke(t); updateTrail(t, f);
+  } else trail.forEach(s => { s.visible = false; });
+  // место посадки
+  const siteOn = t > T.PDI - 900 && t < T.JETT;
+  lunarPatch.visible = siteGroup.visible = siteOn;
+  if (siteOn) {
+    const up = moonInertial(B, G.siteFixed), pos = add(mp, mul(up, R_M));
+    place(lunarPatch, { pos, axis: up, front: cross(MOON_POLE, up) }, f, 1);
+    place(siteGroup, { pos, axis: up, front: moonInertial(B, G.frontFixed) }, f, KM);
+    lmSite.visible = t >= T.ASC; siteFlag.visible = t >= T.LAND + 4500; siteEASEP.visible = t >= T.LAND + 9000;
+    updateShadow(S, up, f, t);
+  } else lmShadow.visible = false;
+  // океан в точке посадки на воду
+  const seaOn = t > T.ENTRY + 300;
+  seaPatch.visible = seaOn;
+  if (seaOn) {
+    const eS = add(mul(G.e0, Math.cos(G.dPsi)), mul(G.dE, Math.sin(G.dPsi))), up = rotZ(eS, gmst(t)), north = norm(proj([0, 1, 0], up));
+    place(seaPatch, { pos: mul(up, R_E), axis: up, front: mul(north, -1) }, f, 1);
+  }
+  // камера, небо, звёзды
+  const nearMoon = t >= T.LOI0 - 3000 && t < T.TEI1 + 3600;
+  updateCamera(S, P, dt, f, nearMoon ? norm(sub(S.focus, mp)) : norm(S.focus), sd);
+  fill.position.copy(camera.position); fill.target.position.copy(cam.tgt);
+  const camEarth = Math.hypot(camera.position.x + f[0], camera.position.y + f[1], camera.position.z + f[2]) - R_E;
+  const skyK = (t < T.LOI0 || t > T.TEI1) ? 1 - smooth(camEarth / 60) : 0;
+  sky.visible = skyK > 0.002; sky.position.copy(camera.position); skyU.uUp.value.copy(cam.up); skyU.uSky.value = skyK;
+  atmo.visible = camEarth > 60; atmoU.uFade.value = smooth((camEarth - 60) / 100);
+  stars.position.copy(camera.position); stars.material.opacity = 1 - skyK;
+  // интерфейс
+  if (ph !== curPh) {
+    curPh = ph; el.phase.textContent = P.name; el.desc.textContent = P.desc; el.cur.textContent = P.name; el.num.textContent = `Этап ${ph + 1} из ${PH.length}`;
+    PH.forEach((q, i) => q.seg.classList.toggle('on', i === ph)); cam.auto = true;
+  }
+  const alt = nearMoon ? len(sub(S.focus, mp)) - R_M : len(S.focus) - R_E + (t < 60 ? 0.1052 : 0);
+  const sp = nearMoon ? (P.prim === 'lm' ? len(sub(lmRel(t + 1), lmRel(t - 1))) * 0.5 : len(sub(S.v, moonVel(t)))) : len(S.v);
+  const rate = rateOf(P, t) * SPEEDS[spd];
+  el.clock.textContent = fmtClock(t);
+  el.lAlt.textContent = nearMoon ? 'Высота над Луной' : 'Высота над Землёй';
+  el.alt.textContent = fmtKm(Math.max(alt, 0)); el.vel.textContent = sp < 1 ? (sp * 1000).toFixed(0) + ' м/с' : sp.toFixed(2) + ' км/с';
+  el.moon.textContent = fmtKm(len(sub(mp, S.focus))); el.earth.textContent = fmtKm(len(S.focus));
+  el.rate.textContent = '×' + (rate >= 10 ? rate.toFixed(0) : rate.toFixed(1).replace('.', ','));
+  const x = PH[ph].x0 + clamp((t - P.t0) / Math.min(P.t1 - P.t0, 1e5), 0, 1) * (PH[ph].x1 - PH[ph].x0);
+  el.head.style.left = (x * 100).toFixed(3) + '%';
+  el.end.hidden = t < T.SPLASH + 4;
+}
+function fmtClock(x) { const s = Math.floor(Math.abs(x)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), p = n => String(n).padStart(2, '0'); return (x < 0 ? 'T−' : 'T+') + (h >= 100 ? h : p(h)) + ':' + p(m) + ':' + p(s % 60); }
+function fmtKm(km) { return km < 1 ? (km * 1000).toFixed(0) + ' м' : km < 10 ? km.toFixed(2) + ' км' : km < 1000 ? km.toFixed(0) + ' км' : (km / 1000).toFixed(0) + ' тыс. км'; }
+
+// ---------- управление ----------
+function setT(x) { t = clamp(x, T0, T_END); }
+function setPlaying(v) { playing = v; el.play.textContent = v ? '⏸' : '▶'; }
+function setSpeed(i) { spd = clamp(i, 0, 3); document.querySelectorAll('.spd').forEach(b => b.classList.toggle('on', +b.dataset.i === spd)); }
+function jump(d) { const i = phaseIndex(t); setT(d > 0 ? PH[Math.min(i + 1, PH.length - 1)].t0 : (t - PH[i].t0 > 5 || i === 0 ? PH[i].t0 : PH[i - 1].t0)); }
+el.play.onclick = () => { if (t >= T_END) setT(T0); setPlaying(!playing); };
+$('bPrev').onclick = () => jump(-1); $('bNext').onclick = () => jump(1);
+$('bAgain').onclick = () => { setT(T0); setPlaying(true); };
+document.querySelectorAll('.spd').forEach(b => { b.onclick = () => setSpeed(+b.dataset.i); });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); el.play.onclick(); }
+  else if (e.code === 'ArrowRight') jump(1); else if (e.code === 'ArrowLeft') jump(-1);
+  else if (e.key >= '1' && e.key <= '4') setSpeed(+e.key - 1);
+  else if (e.code === 'KeyR') cam.auto = true;
+  else if (e.code === 'Home') { setT(T0); setPlaying(true); }
+});
+let scrub = false;
+const seekAt = e => { const r = el.tl.getBoundingClientRect(), x = clamp((e.clientX - r.left) / r.width, 0, 0.99999), p = PH.find(q => x < q.x1) || PH[PH.length - 1]; setT(p.t0 + (x - p.x0) / (p.x1 - p.x0) * Math.min(p.t1 - p.t0, 1e5)); };
+el.tl.addEventListener('pointerdown', e => { scrub = true; el.tl.setPointerCapture(e.pointerId); seekAt(e); });
+el.tl.addEventListener('pointermove', e => { if (scrub) seekAt(e); });
+el.tl.addEventListener('pointerup', () => { scrub = false; });
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); cam.auto = false; });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  cam.az -= (e.clientX - drag.x) * 0.005; cam.el = clamp(cam.el + (e.clientY - drag.y) * 0.005, -1.5, 1.5);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+canvas.addEventListener('pointerup', () => { drag = null; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); cam.auto = false; cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0012), 0.006, 3e5); }, { passive: false });
+
+// ---------- запуск ----------
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 0.1); last = now; realT += dt;
+  if (playing) { t = Math.min(t + dt * rateOf(PH[phaseIndex(t)], t) * SPEEDS[spd], T_END); if (t >= T_END) setPlaying(false); }
+  update(dt);
+  composer.render();
+}
+function sampleTex(tex, u, v, n = 3) {          // средний цвет текстуры (sRGB, 0..1) вокруг точки (u, v)
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true }), w = tex.image.width, h = tex.image.height;
+    g.drawImage(tex.image, Math.floor(u * w) - (n >> 1), Math.floor((1 - v) * h) - (n >> 1), n, n, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data;
+    let r = 0, gg = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+    const k = 1 / (n * n * 255);
+    return [r * k, gg * k, b * k];
+  } catch (e) { return null; }
+}
+const TEX_A = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/planets/';
+const TEX_B = 'https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/textures/planets/';
+const texLoader = new THREE.TextureLoader(); texLoader.setCrossOrigin('anonymous');
+function loadTex(file, srgb, rgb) {
+  return new Promise(res => {
+    const fin = tx => { tx.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; tx.wrapS = THREE.RepeatWrapping; tx.anisotropy = 8; res(tx); };
+    const fb = () => { const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = `rgb(${rgb})`; g.fillRect(0, 0, 4, 4); fin(new THREE.CanvasTexture(c)); };
+    texLoader.load(TEX_A + file, fin, undefined, () => texLoader.load(TEX_B + file, fin, undefined, fb));
+  });
+}
+setSpeed(2); setPlaying(true);
+Promise.all([loadTex('earth_atmos_2048.jpg', true, '20,40,90'), loadTex('earth_lights_2048.png', true, '0,0,0'), loadTex('earth_specular_2048.jpg', false, '255,255,255'),
+  loadTex('earth_clouds_1024.png', false, '0,0,0'), loadTex('moon_1024.jpg', true, '110,110,110')]).then(([day, night, spec, cloud, moonTex]) => {
+  earthU.tDay.value = day; earthU.tNight.value = night; earthU.tSpec.value = spec; earthU.tCloud.value = cloud; moonU.tMap.value = moonTex;
+  // цвета местных участков — по текстуре глобуса в соответствующих точках
+  const lin = c => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
+  const sm = sampleTex(moonTex, (G.siteLon + 180) / 360, 1 - (G.siteLat + 90) / 180, 5);
+  if (sm) lunarU.uColor.value.copy(lin(sm)).multiplyScalar(1.45);
+  const eS = add(mul(G.e0, Math.cos(G.dPsi)), mul(G.dE, Math.sin(G.dPsi)));
+  const ss = sampleTex(day, (Math.atan2(-eS[2], eS[0]) * R2D + 180) / 360, 1 - (Math.asin(eS[1]) * R2D + 90) / 180, 5);
+  if (ss) seaPatch.material.color.copy(lin(ss)).multiplyScalar(1.8 / 0.6);
+  // самопроверка небесной механики
+  const peri = len(sub(pathAt(G.tl, G.tp)[0], moonPos(G.tp))) - R_M;
+  console.assert(peri > 100 && peri < 125, 'Высота периселения вне допуска: ' + peri.toFixed(1) + ' км');
+  console.assert(Math.abs(G.entryAlt - 122) < 2 && Math.abs(G.entryGamma + 6.5) < 0.2, 'Параметры входа: ' + G.entryAlt.toFixed(1) + ' км, γ = ' + G.entryGamma.toFixed(2) + '°');
+  el.load.remove();
+  last = performance.now();
+  requestAnimationFrame(frame);
+});
+window.__apollo = { T, C, G, PH,                               // для отладки: __apollo.seek(369940) — переход к моменту посадки
+  seek(x) { setPlaying(false); setT(x); cam.init = false; for (let i = 0; i < 90; i++) { realT += 0.05; update(0.05); } composer.render(); }, play: () => setPlaying(true), get t() { return t; } };
+</script>
+</body>
+</html>

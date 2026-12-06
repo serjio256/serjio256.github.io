@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Змейка на 3D-шаре — Земля</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#02030a;color:#e8f6ff;
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+    user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;}
+  canvas#gl{display:block;position:fixed;inset:0;}
+  #ui{position:fixed;inset:0;pointer-events:none;z-index:5;}
+  #vignette{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at center,rgba(0,0,0,0) 42%,rgba(0,0,0,.35) 74%,rgba(0,0,0,.78) 100%);}
+  #flash{position:absolute;inset:0;pointer-events:none;opacity:0;
+    background:radial-gradient(ellipse at center,rgba(255,60,50,.15) 0%,rgba(255,20,20,.65) 70%,rgba(160,0,0,.9) 100%);
+    transition:opacity .25s linear;}
+  #hud{position:absolute;top:0;left:0;padding:14px 18px;display:flex;gap:18px;flex-wrap:wrap;
+    font-size:19px;font-weight:600;letter-spacing:.4px;text-shadow:0 2px 10px #000,0 0 22px rgba(0,0,0,.8);}
+  #hud b{color:#9dff9d;font-weight:800;}
+  #hud .best b{color:#ffd76a;}
+  #arrow{position:absolute;left:-999px;top:-999px;font-size:30px;color:#ffcf4d;pointer-events:none;
+    text-shadow:0 0 14px #ff9a2e,0 0 26px #ff5a1f;transform-origin:50% 50%;display:none;
+    filter:drop-shadow(0 0 6px rgba(255,140,30,.9));}
+  .round{pointer-events:auto;position:absolute;top:12px;right:14px;width:46px;height:46px;border-radius:50%;
+    border:1px solid rgba(150,220,255,.35);background:rgba(10,26,44,.55);color:#dff3ff;font-size:20px;
+    cursor:pointer;backdrop-filter:blur(6px);transition:transform .12s, background .2s;}
+  .round:active{transform:scale(.93);}
+  #touch{position:absolute;left:0;right:0;bottom:18px;display:none;justify-content:space-between;
+    padding:0 20px;pointer-events:none;}
+  @media (pointer:coarse){ #touch{display:flex;} }
+  .tbtn{pointer-events:auto;width:92px;height:92px;border-radius:50%;font-size:34px;line-height:1;
+    border:1px solid rgba(150,220,255,.35);background:rgba(12,30,52,.5);color:#dff3ff;
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);
+    box-shadow:0 6px 22px rgba(0,0,0,.5);}
+  .tbtn:active{background:rgba(60,130,200,.55);transform:scale(.95);}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;text-align:center;padding:26px;pointer-events:auto;background:rgba(3,8,18,.62);
+    backdrop-filter:blur(7px);transition:opacity .35s;}
+  .overlay.hidden{display:none;}
+  .overlay h1{font-size:clamp(26px,6vw,52px);letter-spacing:3px;font-weight:800;
+    background:linear-gradient(180deg,#b8ffcf,#3ec97a 60%,#1d8a52);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 0 40px rgba(70,220,140,.25);}
+  .overlay h2{font-size:clamp(22px,5vw,38px);letter-spacing:2px;color:#ff9a8a;}
+  .sub{opacity:.8;font-size:15px;letter-spacing:1px;}
+  .keys{display:grid;grid-template-columns:auto auto;gap:8px 16px;font-size:16px;opacity:.95;margin-top:4px;
+    background:rgba(8,20,36,.5);border:1px solid rgba(120,200,255,.18);border-radius:14px;padding:16px 22px;}
+  .keys span:nth-child(odd){color:#9dff9d;font-weight:700;text-align:right;white-space:nowrap;}
+  .keys span:nth-child(even){text-align:left;opacity:.9;}
+  .big{pointer-events:auto;margin-top:10px;padding:14px 46px;font-size:20px;font-weight:700;letter-spacing:1.5px;
+    border-radius:999px;border:1px solid rgba(140,255,190,.45);cursor:pointer;color:#04170c;
+    background:linear-gradient(180deg,#a8ffc8,#3fd07c 70%,#1f9e57);
+    box-shadow:0 10px 30px rgba(30,200,120,.35), 0 0 0 6px rgba(60,220,140,.08);transition:transform .12s;}
+  .big:active{transform:scale(.96);}
+  .stat{font-size:20px;line-height:1.7;}
+  .stat b{font-size:26px;color:#9dff9d;}
+  .badge{display:none;margin-top:6px;padding:6px 18px;border-radius:999px;font-weight:800;letter-spacing:1px;
+    color:#3a2400;background:linear-gradient(180deg,#ffe9a8,#ffc93c);box-shadow:0 0 22px rgba(255,200,60,.6);}
+  .badge.on{display:inline-block;animation:pop .5s ease-out;}
+  @keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+  #loader{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;
+    background:#02030a;font-size:18px;letter-spacing:1px;color:#8fd6b0;}
+  .spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(120,255,180,.2);border-top-color:#5cffa8;
+    animation:sp 1s linear infinite;}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .hint{font-size:13px;opacity:.6;margin-top:8px;}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="ui">
+  <div id="vignette"></div>
+  <div id="flash"></div>
+
+  <div id="hud">
+    <div class="score">Счёт: <b id="scoreV">0</b></div>
+    <div class="best">Рекорд: <b id="bestV">0</b></div>
+  </div>
+
+  <div id="arrow">➤</div>
+  <button id="soundBtn" class="round" title="Звук (M)">🔊</button>
+
+  <div id="touch">
+    <button class="tbtn" id="btnL">◀</button>
+    <button class="tbtn" id="btnR">▶</button>
+  </div>
+
+  <div id="menu" class="overlay">
+    <h1>ЗМЕЙКА НА 3D-ШАРЕ</h1>
+    <div class="sub">Планета Земля · яблоки · гравитация</div>
+    <div class="keys">
+      <span>← → / A D</span><span>поворот влево / вправо</span>
+      <span>W / ↑</span><span>ускорение (разгон)</span>
+      <span>S / ↓</span><span>торможение</span>
+      <span>P</span><span>пауза</span>
+      <span>M</span><span>звук вкл/выкл</span>
+    </div>
+    <button id="startBtn" class="big">ИГРАТЬ</button>
+    <div class="hint">Собирай яблоки — змейка растёт и ускоряется. Не кусай себя!</div>
+  </div>
+
+  <div id="pauseOv" class="overlay hidden">
+    <h2>ПАУЗА</h2>
+    <div class="sub">Нажми <b>P</b>, чтобы продолжить</div>
+    <button id="resumeBtn" class="big">ПРОДОЛЖИТЬ</button>
+  </div>
+
+  <div id="overOv" class="overlay hidden">
+    <h2>ИГРА ОКОНЧЕНА</h2>
+    <div class="stat">Собрано яблок: <b id="finalScore">0</b><br>Рекорд: <b id="finalBest">0</b></div>
+    <div class="badge" id="newBadge">🏆 НОВЫЙ РЕКОРД!</div>
+    <button id="againBtn" class="big">ИГРАТЬ СНОВА</button>
+  </div>
+
+  <div id="loader">
+    <div class="spin"></div>
+    <div>Строим планету…</div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =========================================================================
+   0. Флаги, утилиты, шум
+   ========================================================================= */
+const Q = new URLSearchParams(location.search);
+const NOAUDIO      = Q.has('noaudio');
+const NOAUTOPAUSE  = Q.has('noautopause');
+
+const clamp      = (v,a,b)=> v<a?a:(v>b?b:v);
+const lerp       = (a,b,t)=> a+(b-a)*t;
+const smoothstep = (e0,e1,x)=>{ const t=clamp((x-e0)/(e1-e0),0,1); return t*t*(3-2*t); };
+const DEG = Math.PI/180;
+
+/* --- периодический value-noise на сетке 256x256 --- */
+const NG = 256, NMASK = 255, NGS = NG*NG;
+function makeGrid(seed){
+  const g = new Float32Array(NGS);
+  let s = seed|0;
+  for (let i=0;i<NGS;i++){ s = (Math.imul(s,1664525) + 1013904223)|0; g[i] = (s>>>0)/4294967296; }
+  return g;
+}
+function vnoise(g, x, y, per){
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x-xi, yf = y-yi;
+  let x0 = xi % per; if (x0<0) x0 += per;
+  let y0 = yi % per; if (y0<0) y0 += per;
+  const x1 = (x0+1) % per, y1 = (y0+1) % per;
+  const sx = xf*xf*(3-2*xf), sy = yf*yf*(3-2*yf);
+  const r0 = y0*NG, r1 = y1*NG;
+  const a = g[r0+x0], b = g[r0+x1], c = g[r1+x0], d = g[r1+x1];
+  const ab = a+(b-a)*sx, cd = c+(d-c)*sx;
+  return ab + (cd-ab)*sy;
+}
+/* x,y в «базовых единицах»; период удваивается вместе с частотой => шов бесшовный */
+function fbm(g, x, y, per, oct){
+  let s=0, amp=0.5, norm=0, f=1, p=per;
+  for (let i=0;i<oct;i++){ s += amp*vnoise(g, x*f, y*f, p); norm += amp; amp*=0.5; f*=2; p*=2; }
+  return s/norm;
+}
+
+/* =========================================================================
+   1. Контуры материков (вшиты в файл; формат [lon,lat,...])
+   ========================================================================= */
+const EURASIA = [
+ -5.6,36.0, -2.0,36.7, 0.0,38.6, 3.0,40.0, 3.0,43.2, 6.0,43.1, 9.0,44.0,
+ 10.0,43.6, 11.0,42.5, 13.0,41.2, 15.0,40.0, 16.0,38.5, 15.6,38.0, 16.5,38.9,
+ 17.2,40.5, 18.4,40.1, 16.0,41.9, 15.0,42.0, 14.0,42.5, 13.5,44.0, 12.5,45.5,
+ 13.5,45.0, 15.0,44.5, 16.0,43.5, 18.0,42.5, 19.0,41.5, 19.4,40.5, 20.5,39.8,
+ 21.0,38.5, 21.5,37.0, 22.5,36.4, 23.5,37.5, 24.0,38.5, 24.0,40.0, 26.0,40.0,
+ 26.5,38.5, 27.0,37.0, 28.0,36.7, 31.0,36.2, 34.0,36.0, 35.5,34.5, 35.0,33.0,
+ 34.8,31.6, 34.3,31.2, 34.0,29.5, 33.0,28.5, 34.5,28.0, 36.5,25.0, 38.0,22.0,
+ 39.5,19.0, 41.0,16.5, 43.0,13.0, 45.0,12.8, 48.0,14.0, 52.0,15.5, 54.0,17.0,
+ 56.5,18.0, 57.5,22.0, 58.5,23.5, 60.0,25.0, 61.5,25.2, 64.0,25.3, 66.5,25.0,
+ 67.5,23.8, 70.0,22.5, 72.5,21.0, 72.5,19.0, 73.5,16.0, 74.5,13.0, 76.0,9.0,
+ 77.5,8.1, 79.5,10.5, 80.3,13.5, 80.2,16.0, 82.0,17.0, 84.5,18.5, 87.0,21.0,
+ 89.0,22.0, 91.0,22.5, 92.5,21.5, 94.0,18.5, 97.5,17.0, 98.5,13.5, 99.5,11.0,
+ 100.5,13.5, 101.0,7.0, 103.5,1.4, 104.5,5.0, 103.5,8.0, 105.0,9.5, 107.0,10.5,
+ 109.0,12.0, 109.0,16.0, 108.0,18.0, 110.0,20.0, 110.0,21.5, 113.0,22.0,
+ 116.0,23.0, 118.0,24.0, 121.0,29.0, 121.0,32.0, 120.0,34.0, 122.0,37.0,
+ 121.0,38.5, 118.0,39.0, 122.0,39.5, 125.0,39.5, 126.0,37.0, 126.0,34.5,
+ 129.0,35.5, 129.0,38.0, 130.0,42.5, 131.0,44.0, 137.0,49.0, 140.0,53.0,
+ 142.0,58.0, 145.0,60.0, 150.0,59.0, 155.0,57.0, 157.0,53.0, 160.0,58.0,
+ 163.0,60.0, 170.0,62.0, 175.0,65.0, 179.5,67.0, 179.5,69.0, 175.0,69.0,
+ 170.0,70.0, 165.0,69.5, 160.0,70.0, 155.0,71.0, 150.0,72.0, 145.0,73.0,
+ 140.0,73.0, 135.0,72.0, 130.0,73.5, 125.0,73.5, 120.0,73.5, 115.0,73.5,
+ 110.0,76.5, 105.0,78.0, 95.0,78.0, 90.0,75.5, 85.0,74.0, 80.0,73.5, 75.0,72.5,
+ 70.0,72.5, 68.0,68.5, 60.0,70.0, 55.0,68.5, 50.0,68.5, 45.0,66.5, 44.0,68.0,
+ 40.0,66.0, 33.0,69.5, 30.0,70.0, 25.0,71.0, 23.0,70.5, 20.0,70.0, 16.0,68.5,
+ 14.0,67.0, 12.0,65.0, 10.0,64.0, 8.0,63.0, 5.0,62.0, 5.0,58.5, 7.0,58.0,
+ 10.5,59.0, 11.5,57.7, 10.5,57.7, 8.5,55.5, 7.0,53.6, 4.0,52.0, 2.0,51.0,
+ 0.5,49.5, -1.5,49.6, -4.8,48.3, -1.2,46.0, -1.8,43.4, -9.0,43.0, -8.9,41.2,
+ -9.5,38.7, -8.9,37.0, -7.4,37.2, -6.5,36.5
+];
+const AFRICA = [
+ -5.6,36.0, 0.0,36.0, 10.0,37.0, 11.0,33.5, 15.0,32.0, 20.0,30.8, 25.0,31.5,
+ 30.0,31.3, 32.0,31.5, 34.0,31.3, 34.0,29.5, 33.0,28.5, 34.5,28.0, 36.5,25.0,
+ 38.0,22.0, 39.5,19.0, 41.0,16.5, 43.0,13.0, 43.5,12.0, 45.0,10.5, 48.0,11.0,
+ 51.0,11.5, 51.0,9.5, 48.0,5.0, 45.0,3.0, 42.0,-1.0, 40.5,-3.0, 39.5,-5.0,
+ 39.0,-7.5, 40.0,-10.5, 40.5,-14.0, 35.5,-18.0, 35.0,-22.0, 32.5,-25.5,
+ 31.0,-29.0, 28.0,-32.5, 25.0,-34.0, 20.0,-34.8, 18.0,-34.0, 17.0,-32.0,
+ 15.0,-27.0, 14.5,-22.5, 12.0,-18.0, 13.0,-12.5, 12.0,-9.0, 12.0,-6.0,
+ 9.5,-1.0, 9.5,4.0, 8.5,4.5, 5.5,4.0, 3.0,6.0, 0.0,5.5, -2.0,5.0, -5.0,5.0,
+ -8.0,4.5, -9.0,6.0, -13.0,8.5, -15.0,11.0, -17.5,14.7, -16.5,19.0, -16.0,22.0,
+ -14.0,25.0, -13.0,27.5, -9.5,30.0, -9.5,32.5, -6.0,33.5, -5.6,35.9
+];
+const NAMERICA = [
+ -168,65.5, -166,64.0, -164,60.5, -162,58.5, -158,56.5, -153,57.5, -152,59.0,
+ -148,60.5, -140,59.5, -135,57.5, -130,54.5, -125,49.0, -124,46.0, -124,42.0,
+ -122,37.0, -120,34.5, -117,32.5, -115,30.0, -114,27.5, -112,25.5, -110,23.5,
+ -106,20.5, -102,17.5, -96,15.5, -92,14.5, -87,13.0, -84,10.0, -79,9.5, -77,8.0,
+ -79,9.0, -83,11.0, -88,15.0, -88,18.5, -86.5,21.5, -90.5,19.5, -92,18.5,
+ -95,18.5, -97,21.0, -97,25.0, -94,29.5, -90,29.0, -88,30.5, -84,30.0, -82,27.0,
+ -80,25.0, -81,31.5, -76,35.5, -75,37.0, -74,40.5, -70,41.5, -67,44.5, -64,45.5,
+ -60,47.0, -57,50.0, -56,53.0, -62,56.0, -64,58.0, -65,62.0, -70,68.0, -80,70.0,
+ -95,70.0, -110,69.0, -125,70.0, -140,70.0, -155,71.0, -165,68.5
+];
+const SAMERICA = [
+ -77,8.0, -75,10.5, -72,12.0, -71,10.5, -66,10.5, -62,10.5, -60,8.5, -55,6.0,
+ -51,4.0, -50,0.0, -44,-2.5, -38,-5.0, -35,-6.0, -38,-12.0, -39,-16.0, -42,-22.0,
+ -48,-25.0, -53,-34.0, -57,-38.0, -62,-40.0, -65,-45.0, -68,-50.0, -69,-53.0,
+ -68,-55.0, -74,-52.0, -75,-47.0, -73,-42.0, -73,-37.0, -71,-30.0, -70,-23.0,
+ -70,-18.0, -76,-14.0, -79,-8.0, -81,-6.0, -80,-3.0, -80,0.0, -78,1.0, -77,4.0, -77,7.0
+];
+const AUSTRALIA = [
+ 113,-22, 114,-26, 115,-32, 118,-35, 123,-34, 129,-32, 134,-33, 138,-35, 141,-38,
+ 145,-38, 148,-38, 150,-36, 153,-32, 153,-27, 147,-19, 145,-15, 143,-11, 141,-13,
+ 138,-16, 135,-15, 131,-12, 129,-15, 125,-14, 122,-17, 117,-21, 114,-22
+];
+const ANTARCTICA = [
+ -180,-78, -170,-77, -160,-77, -150,-75, -140,-74, -130,-74, -120,-73, -110,-74,
+ -100,-73, -90,-72, -80,-73, -75,-72, -70,-70, -68,-67, -62,-63, -58,-64, -60,-68,
+ -55,-70, -45,-73, -35,-77, -25,-75, -15,-72, -5,-70, 5,-70, 15,-70, 25,-69,
+ 35,-68, 45,-67, 55,-66, 65,-67, 75,-68, 85,-66, 95,-66, 105,-66, 115,-66,
+ 125,-66, 135,-66, 145,-67, 155,-71, 165,-77, 175,-78, 180,-78, 180,-90, -180,-90
+];
+const GREENLAND = [
+ -45,60, -52,64, -53,68, -55,70, -58,72, -60,76, -68,78, -70,82, -60,83, -45,83,
+ -30,83, -21,80, -20,76, -22,72, -26,68, -32,66, -40,63, -43,60
+];
+const BRITAIN   = [-5,50, -3,50.5, 0,51, 2,52.5, 0,53, 0,54, -1,54.5, -3,56, -2,57.5, -5,58.5, -6,57, -5,56, -5,54.5, -4,53, -3,51.5, -4,50.5];
+const IRELAND   = [-10,51.5, -6,52, -6,54, -8,55.5, -10,54, -10,52];
+const ICELAND   = [-24,65, -22,66.5, -17,66, -14,65.5, -14,64.5, -18,63.5, -22,64];
+const JAPAN     = [130,31, 132,34, 135,34, 137,34.5, 140,35, 141,38, 141,41, 145,43, 145,45, 141,45, 140,42, 138,37, 135,35, 132,34.5, 130,32];
+const MADAGASCAR= [47,-25, 45,-25, 44,-20, 43,-17, 46,-16, 50,-15, 50,-19, 48,-22];
+const NZ_N      = [173,-35, 175,-37, 178,-38, 177,-40, 175,-41, 174,-39, 172,-37];
+const NZ_S      = [172,-41, 174,-41, 171,-44, 168,-47, 166,-45, 170,-43, 172,-41];
+const SUMATRA   = [95,5, 98,4, 101,2, 104,-1, 106,-6, 104,-6, 100,-2, 97,2];
+const JAVA      = [105,-6, 110,-6.5, 114,-8, 110,-8, 106,-7];
+const BORNEO    = [109,2, 113,3, 117,4, 119,1, 117,-3, 113,-3, 110,-2, 109,1];
+const SULAWESI  = [120,1, 123,1, 125,1.5, 123,-1, 121,-3, 120,-5, 119,-3, 120,-1];
+const NEWGUINEA = [131,-1, 135,-2, 140,-3, 145,-5, 150,-6, 147,-8, 143,-9, 138,-8, 134,-6, 132,-4, 131,-1];
+const LUZON     = [120,18, 122,18.5, 124,13, 122,13, 121,15, 120,14, 120,16];
+const SRILANKA  = [80,9.8, 82,8.5, 81,6.2, 79.8,8];
+const CUBA      = [-85,22.5, -80,23, -75,20.3, -78,20, -83,21.5];
+const HISPANIOLA= [-74,20, -69,19.5, -68,18.3, -72,18];
+const TAIWAN    = [120,25.3, 122,25, 121,22, 120,23];
+const NEWZEMLYA = [52,71, 56,73, 62,76, 68,76.5, 58,73, 54,70.5];
+const SVALBARD  = [11,77, 18,78, 22,80, 16,80.5, 11,79];
+
+const LAND = [ EURASIA, AFRICA, NAMERICA, SAMERICA, AUSTRALIA, ANTARCTICA, GREENLAND,
+  BRITAIN, IRELAND, ICELAND, JAPAN, MADAGASCAR, NZ_N, NZ_S, SUMATRA, JAVA, BORNEO,
+  SULAWESI, NEWGUINEA, LUZON, SRILANKA, CUBA, HISPANIOLA, TAIWAN, NEWZEMLYA, SVALBARD ];
+
+/* внутренние моря — вычитаются из суши */
+const SEAS = [
+  /* Балтика */
+  [12.5,54.5, 19.0,54.4, 21.0,55.5, 24.0,57.5, 27.0,59.5, 30.0,60.0, 25.0,60.3,
+   22.0,60.0, 21.5,63.0, 24.5,65.8, 22.0,65.5, 18.0,63.0, 17.5,60.5, 16.0,58.5,
+   14.0,56.5, 12.8,55.5],
+  /* Чёрное море */
+  [27.5,41.0, 31.0,42.0, 36.0,41.5, 41.5,41.6, 39.5,44.5, 37.0,46.8, 33.0,46.0,
+   31.0,46.5, 29.0,45.3, 28.0,43.5],
+  /* Каспий */
+  [48.0,38.5, 53.0,37.0, 54.0,41.0, 52.0,45.0, 49.0,46.5, 47.0,44.0, 47.5,40.5],
+  /* Гудзонов залив */
+  [-95,57, -92,57, -85,55, -80,52, -78,56, -77,60, -80,64, -86,64, -95,62]
+];
+
+/* =========================================================================
+   2. Генерация текстур планеты (карта, bump, roughness, облака)
+   ========================================================================= */
+const MW = 1024, MH = 512;            // разрешение маски/дистанций
+const TW = 2048, TH = 1024;           // разрешение цветовой карты
+
+function polyPath(ctx, arr, W, H){
+  ctx.beginPath();
+  for (let i=0;i<arr.length;i+=2){
+    const x = (arr[i]+180)/360*W;
+    const y = (90-arr[i+1])/180*H;
+    if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.closePath();
+}
+function buildMask(W,H,drawSeas){
+  const cv = document.createElement('canvas'); cv.width=W; cv.height=H;
+  const g = cv.getContext('2d');
+  g.fillStyle='#000'; g.fillRect(0,0,W,H);
+  g.fillStyle='#fff';
+  for (const p of LAND){ polyPath(g,p,W,H); g.fill(); }
+  if (drawSeas){
+    g.fillStyle='#000';
+    for (const p of SEAS){ polyPath(g,p,W,H); g.fill(); }
+  }
+  return g.getImageData(0,0,W,H).data;
+}
+function chamfer(mask, W, H, sourceIsLand){
+  const d = new Float32Array(W*H);
+  for (let y=0;y<H;y++){
+    for (let x=0;x<W;x++){
+      const i=y*W+x;
+      const v=mask[i*4];
+      const isSrc = sourceIsLand ? (v>=128) : (v<128);
+      d[i] = isSrc ? 0 : 1e9;
+    }
+  }
+  const xm = (x)=> x<0 ? x+W : (x>=W ? x-W : x);
+  for (let y=0;y<H;y++){
+    for (let x=0;x<W;x++){
+      const i=y*W+x; let b=d[i];
+      if (y>0){
+        b=Math.min(b, d[(y-1)*W+x]+1);
+        b=Math.min(b, d[(y-1)*W+xm(x-1)]+1.4142);
+        b=Math.min(b, d[(y-1)*W+xm(x+1)]+1.4142);
+      }
+      b=Math.min(b, d[y*W+xm(x-1)]+1);
+      d[i]=b;
+    }
+  }
+  for (let y=H-1;y>=0;y--){
+    for (let x=W-1;x>=0;x--){
+      const i=y*W+x; let b=d[i];
+      if (y<H-1){
+        b=Math.min(b, d[(y+1)*W+x]+1);
+        b=Math.min(b, d[(y+1)*W+xm(x-1)]+1.4142);
+        b=Math.min(b, d[(y+1)*W+xm(x+1)]+1.4142);
+      }
+      b=Math.min(b, d[y*W+xm(x+1)]+1);
+      d[i]=b;
+    }
+  }
+  return d;
+}
+function sampleF(f, W, H, fx, fy){
+  let x0=Math.floor(fx), y0=Math.floor(fy);
+  const tx=fx-x0, ty=fy-y0;
+  let x1=x0+1;
+  x0=((x0%W)+W)%W; x1=((x1%W)+W)%W;
+  const yy0=clamp(y0,0,H-1), yy1=clamp(y0+1,0,H-1);
+  const a=f[yy0*W+x0], b=f[yy0*W+x1], c=f[yy1*W+x0], d=f[yy1*W+x1];
+  const ab=a+(b-a)*tx, cd=c+(d-c)*tx;
+  return ab+(cd-ab)*ty;
+}
+
+/* биомная палитра */
+function mixC(c1,c2,t){ return [lerp(c1[0],c2[0],t), lerp(c1[1],c2[1],t), lerp(c1[2],c2[2],t)]; }
+const C_DEEP   = [ 7, 28, 66];
+const C_MID    = [12, 56,108];
+const C_SHELF  = [26,120,164];
+const C_SHALLOW= [ 72,196,200];
+const C_ICE_SEA= [222,238,246];
+const C_SAND   = [226,212,160];
+const C_DESERT = [214,175,104];
+const C_STEPPE = [176,166,102];
+const C_SAVANNA= [166,168, 78];
+const C_TROPIC = [ 32, 96, 44];
+const C_FOREST = [ 50,110, 52];
+const C_TAIGA  = [ 34, 84, 56];
+const C_TUNDRA = [124,132,100];
+const C_ROCK   = [138,126,110];
+const C_SNOW   = [242,248,252];
+
+function generateEarthTextures(){
+  const maskHi  = buildMask(TW, TH, true);
+  const maskLo  = buildMask(MW, MH, true);
+  const distWater = chamfer(maskLo, MW, MH, true);
+  const distLand  = chamfer(maskLo, MW, MH, false);
+
+  const gBiome = makeGrid(9137);
+  const gDet   = makeGrid(4421);
+  const gElev  = makeGrid(77123);
+
+  const colCv  = document.createElement('canvas'); colCv.width=TW;  colCv.height=TH;
+  const bumpCv = document.createElement('canvas'); bumpCv.width=TW; bumpCv.height=TH;
+  const rghCv  = document.createElement('canvas'); rghCv.width=TW;  rghCv.height=TH;
+  const cg = colCv.getContext('2d'),  bg = bumpCv.getContext('2d'), rg = rghCv.getContext('2d');
+  const colImg = cg.createImageData(TW,TH);
+  const bmpImg = bg.createImageData(TW,TH);
+  const rghImg = rg.createImageData(TW,TH);
+  const cd = colImg.data, bd = bmpImg.data, rd = rghImg.data;
+
+  const sx = MW/TW, sy = MH/TH;
+
+  for (let y=0;y<TH;y++){
+    const lat  = 90 - 180*(y+0.5)/TH;
+    const alat = Math.abs(lat);
+    const vLat = (90-lat)/180;
+    const fyLo = (y+0.5)*sy - 0.5;
+    for (let x=0;x<TW;x++){
+      const idx = (y*TW+x);
+      const lon = -180 + 360*(x+0.5)/TW;
+      const u   = (x+0.5)/TW;
+      const fxLo= (x+0.5)*sx - 0.5;
+
+      const landV = maskHi[idx*4]/255;
+      const dW = sampleF(distWater, MW, MH, fxLo, fyLo);
+      const dL = sampleF(distLand , MW, MH, fxLo, fyLo);
+
+      const nB = fbm(gBiome, u*8, vLat*8, 8, 4);
+      const nD = fbm(gDet  , u*24, vLat*24, 24, 3);
+      const nE = fbm(gElev , u*12, vLat*12, 12, 5);
+
+      /* ---- ОКЕАН ---- */
+      const shelf  = clamp(1 - dW/5.5, 0, 1);
+      const depthT = smoothstep(0.0, 1.0, clamp(dW/16, 0, 1));
+      let oc = mixC(C_SHALLOW, C_SHELF, smoothstep(0,0.45,depthT));
+      oc = mixC(oc, C_MID,   smoothstep(0.3,0.7,depthT));
+      oc = mixC(oc, C_DEEP,  smoothstep(0.6,1.0,depthT));
+      const nv = (nD-0.5)*22;
+      oc = [clamp(oc[0]+nv,0,255), clamp(oc[1]+nv,0,255), clamp(oc[2]+nv*0.6,0,255)];
+      /* морской лёд */
+      const seaIce = smoothstep(68, 79, alat + 6*(nB-0.5));
+      oc = mixC(oc, C_ICE_SEA, seaIce);
+
+      /* ---- СУША ---- */
+      const coast = clamp(1 - dL/22, 0, 1);
+      const elev  = clamp(nE + 0.15*(nB-0.5), 0, 1);
+      let temp = 1 - alat/90 - 0.22*Math.max(0, elev-0.55) + 0.07*(nB-0.5) + 0.05*(nD-0.5);
+      let mo   = 0.32 + 0.5*coast + 0.95*(nB-0.5) + 0.18*(nD-0.5);
+      mo -= 0.38*Math.exp(-Math.pow((alat-25)/12,2));
+      mo -= 0.22*Math.exp(-Math.pow((alat-42)/14,2));
+      mo  = clamp(mo, 0, 1);
+
+      let lc;
+      if (temp < 0.155)      lc = C_SNOW;
+      else if (temp < 0.28)  lc = mixC(C_SNOW, C_TUNDRA, smoothstep(0.155,0.28,temp));
+      else if (temp < 0.45)  lc = mixC(C_TUNDRA, C_TAIGA, smoothstep(0.28,0.45,temp));
+      else if (temp < 0.62){
+        lc = mixC(C_TAIGA, C_FOREST, smoothstep(0.45,0.62,temp));
+        if (mo < 0.33) lc = mixC(lc, C_STEPPE, smoothstep(0.33,0.16,mo));
+      } else if (temp < 0.78){
+        if (mo < 0.42) lc = mixC(C_STEPPE, C_DESERT, smoothstep(0.42,0.2,mo));
+        else           lc = mixC(C_STEPPE, C_FOREST, smoothstep(0.42,0.72,mo));
+      } else {
+        if (mo < 0.4)        lc = mixC(C_SAVANNA, C_DESERT, smoothstep(0.4,0.18,mo));
+        else if (mo < 0.62)  lc = mixC(C_SAVANNA, C_FOREST, smoothstep(0.4,0.62,mo));
+        else                 lc = mixC(C_FOREST, C_TROPIC, smoothstep(0.62,0.85,mo));
+      }
+      /* горы */
+      const mtn = smoothstep(0.62, 0.86, elev + 0.1*(nD-0.5));
+      lc = mixC(lc, C_ROCK, mtn*0.85);
+      const snowLine = smoothstep(0.80, 0.95, elev) * (1-smoothstep(0.42,0.6,temp));
+      lc = mixC(lc, C_SNOW, snowLine);
+      /* пляжи */
+      const beach = smoothstep(3.2, 0.6, dL) * smoothstep(0.2, 0.32, temp) * (1-snowLine);
+      lc = mixC(lc, C_SAND, beach*0.8);
+
+      const cr = clamp(lc[0] + (nD-0.5)*18, 0, 255);
+      const cgn= clamp(lc[1] + (nD-0.5)*18, 0, 255);
+      const cb = clamp(lc[2] + (nD-0.5)*14, 0, 255);
+
+      /* смешение суша/океан по альфе маски (сглаженный берег) */
+      const mix = smoothstep(0.35, 0.65, landV);
+      const R = lerp(oc[0], cr, mix);
+      const G = lerp(oc[1], cgn, mix);
+      const B = lerp(oc[2], cb, mix);
+
+      const p4 = idx*4;
+      cd[p4]=R; cd[p4+1]=G; cd[p4+2]=B; cd[p4+3]=255;
+
+      /* bump: суша выше, океан ниже */
+      const bumps = mix>0.5
+        ? (0.55 + 0.42*elev + 0.05*(nD-0.5))
+        : (0.34 - 0.16*(1-depthT) + 0.05*nD);
+      const bv = clamp(bumps,0,1)*255;
+      bd[p4]=bv; bd[p4+1]=bv; bd[p4+2]=bv; bd[p4+3]=255;
+
+      /* roughness (читается из G) */
+      let rough;
+      if (mix>0.5){
+        rough = (temp<0.17) ? 0.42 : (0.82 + 0.18*nD - 0.15*mtn);
+      } else {
+        rough = lerp(0.30, 0.07, depthT) + 0.03*nD;
+      }
+      const rv = clamp(rough,0,1)*255;
+      rd[p4]=rv; rd[p4+1]=rv; rd[p4+2]=rv; rd[p4+3]=255;
+    }
+  }
+  cg.putImageData(colImg,0,0);
+  bg.putImageData(bmpImg,0,0);
+  rg.putImageData(rghImg,0,0);
+  return { colCv, bumpCv, rghCv, maskHi };
+}
+
+function generateCloudTexture(){
+  const W=1024,H=512;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const g=cv.getContext('2d');
+  const img=g.createImageData(W,H);
+  const d=img.data;
+  const grid=makeGrid(24681);
+  for (let y=0;y<H;y++){
+    const v=(y+0.5)/H;
+    const lat=90-180*v;
+    for (let x=0;x<W;x++){
+      const u=(x+0.5)/W;
+      const n = fbm(grid, u*6, v*6, 6, 5);
+      const band = 0.5 + 0.30*Math.abs(Math.cos(lat*DEG*2.0)) + 0.16*Math.sin(lat*DEG*3.0+1.0);
+      let a = smoothstep(0.46, 0.80, n*0.72 + band*0.36);
+      a *= 0.86;
+      const i=(y*W+x)*4;
+      d[i]=255; d[i+1]=255; d[i+2]=255; d[i+3]=a*255;
+    }
+  }
+  g.putImageData(img,0,0);
+  return cv;
+}
+
+function radialSprite(size, stops){
+  const cv=document.createElement('canvas'); cv.width=cv.height=size;
+  const g=cv.getContext('2d');
+  const gr=g.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);
+  for (const s of stops) gr.addColorStop(s[0], s[1]);
+  g.fillStyle=gr; g.fillRect(0,0,size,size);
+  return cv;
+}
+
+/* =========================================================================
+   3. Сцена, рендер, планета, звёзды
+   ========================================================================= */
+const canvas   = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.3, 4000);
+
+const R = 10;
+const BODY_LIFT   = 0.32;
+const BODY_R      = 0.40;
+const SPACING     = 0.26;
+const HEAD_LIFT   = 0.55;
+const BODY_PATH_R = R + BODY_LIFT;
+const PATH_STEP   = 0.08;
+const MAXSEG      = 400;
+
+/* --- Солнце и свет --- */
+const sunDir = new THREE.Vector3(0.62, 0.42, 0.66).normalize();
+const sunLight = new THREE.DirectionalLight(0xfff3e0, 2.3);
+sunLight.position.copy(sunDir).multiplyScalar(120);
+scene.add(sunLight);
+scene.add(new THREE.AmbientLight(0x35507a, 0.95));
+scene.add(new THREE.HemisphereLight(0x9fc4ff, 0x223344, 0.45));
+
+const headLamp = new THREE.PointLight(0xffe6c0, 0.9, 26, 2);
+scene.add(headLamp);
+
+/* --- текстуры планеты --- */
+const EARTH = generateEarthTextures();
+
+const colorTex = new THREE.CanvasTexture(EARTH.colCv);
+colorTex.colorSpace = THREE.SRGBColorSpace;
+colorTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+colorTex.wrapS = THREE.RepeatWrapping;
+const bumpTex  = new THREE.CanvasTexture(EARTH.bumpCv);
+bumpTex.anisotropy = colorTex.anisotropy; bumpTex.wrapS = THREE.RepeatWrapping;
+const roughTex = new THREE.CanvasTexture(EARTH.rghCv);
+roughTex.anisotropy = colorTex.anisotropy; roughTex.wrapS = THREE.RepeatWrapping;
+
+const globeGeo = new THREE.SphereGeometry(R, 160, 110);
+const globeMat = new THREE.MeshStandardMaterial({
+  map: colorTex, bumpMap: bumpTex, bumpScale: 0.55,
+  roughnessMap: roughTex, roughness: 1.0, metalness: 0.06
+});
+const globe = new THREE.Mesh(globeGeo, globeMat);
+scene.add(globe);
+
+/* --- облака --- */
+const cloudTex = new THREE.CanvasTexture(generateCloudTexture());
+cloudTex.wrapS = THREE.RepeatWrapping;
+const clouds = new THREE.Mesh(
+  new THREE.SphereGeometry(R*1.012, 96, 64),
+  new THREE.MeshStandardMaterial({
+    map: cloudTex, transparent:true, depthWrite:false, roughness:1.0,
+    metalness:0.0, opacity:0.95, alphaTest:0.01
+  })
+);
+scene.add(clouds);
+
+/* --- атмосфера (fresnel) --- */
+const atmo = new THREE.Mesh(
+  new THREE.SphereGeometry(R*1.075, 80, 56),
+  new THREE.ShaderMaterial({
+    uniforms:{ uColor:{value:new THREE.Color(0x5aa9ff)}, uPower:{value:3.2}, uInt:{value:1.35} },
+    vertexShader:`
+      varying vec3 vN; varying vec3 vV;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position,1.0);
+        vV = -mv.xyz;
+        vN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 uColor; uniform float uPower; uniform float uInt;
+      varying vec3 vN; varying vec3 vV;
+      void main(){
+        float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        f = pow(clamp(f,0.0,1.0), uPower);
+        gl_FragColor = vec4(uColor * uInt * f, f);
+      }`,
+    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.FrontSide
+  })
+);
+scene.add(atmo);
+
+/* --- солнце-спрайт --- */
+const sunSpriteTex = new THREE.CanvasTexture(radialSprite(256,[
+  [0,'rgba(255,255,235,1)'],[0.18,'rgba(255,240,190,0.85)'],
+  [0.42,'rgba(255,180,90,0.35)'],[1,'rgba(255,140,40,0)']]));
+const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map:sunSpriteTex, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true
+}));
+sunSprite.position.copy(sunDir).multiplyScalar(600);
+sunSprite.scale.set(120,120,1);
+scene.add(sunSprite);
+
+/* --- звёзды и туманности --- */
+(function stars(){
+  const dotTex = new THREE.CanvasTexture(radialSprite(64,[
+    [0,'rgba(255,255,255,1)'],[0.4,'rgba(255,255,255,0.7)'],[1,'rgba(255,255,255,0)']]));
+  const sizes = [3.0, 6.5, 12.0], counts=[900, 420, 110];
+  for (let s=0;s<sizes.length;s++){
+    const N=counts[s];
+    const pos=new Float32Array(N*3), col=new Float32Array(N*3);
+    const c=new THREE.Color();
+    for (let i=0;i<N;i++){
+      const v=new THREE.Vector3(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1);
+      if (v.lengthSq()<1e-4) v.set(1,0,0);
+      v.normalize().multiplyScalar(700 + Math.random()*500);
+      pos[i*3]=v.x; pos[i*3+1]=v.y; pos[i*3+2]=v.z;
+      c.setHSL(0.55 + Math.random()*0.16, 0.25+Math.random()*0.45, 0.65+Math.random()*0.35);
+      col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col,3));
+    const mat=new THREE.PointsMaterial({ size:sizes[s], map:dotTex, vertexColors:true,
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, sizeAttenuation:true });
+    scene.add(new THREE.Points(geo,mat));
+  }
+  const nebColors = ['rgba(120,80,255,0.5)','rgba(255,80,180,0.42)','rgba(60,150,255,0.45)','rgba(90,255,220,0.32)'];
+  for (let i=0;i<7;i++){
+    const t = new THREE.CanvasTexture(radialSprite(256,[
+      [0, nebColors[i%nebColors.length]],
+      [0.45,'rgba(0,0,0,0.12)'],
+      [1,'rgba(0,0,0,0)']]));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:t, blending:THREE.AdditiveBlending,
+      transparent:true, depthWrite:false, opacity:0.55 }));
+    const v=new THREE.Vector3(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1).normalize().multiplyScalar(1100);
+    sp.position.copy(v);
+    sp.scale.setScalar(500+Math.random()*600);
+    scene.add(sp);
+  }
+})();
+
+/* =========================================================================
+   4. Змейка
+   ========================================================================= */
+const headGroup = new THREE.Group();
+(function buildHead(){
+  const mat = new THREE.MeshStandardMaterial({ color:0x63d63a, roughness:0.42, metalness:0.06,
+    emissive:0x0d3a10, emissiveIntensity:0.55 });
+  const s = new THREE.Mesh(new THREE.SphereGeometry(0.72, 28, 20), mat);
+  s.scale.set(1.0, 0.92, 1.2);       // локальная +Z — «вперёд»
+  headGroup.add(s);
+
+  const eyeW = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.25 });
+  const eyeB = new THREE.MeshStandardMaterial({ color:0x111111, roughness:0.15 });
+  for (const sx of [-1,1]){
+    const w = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), eyeW);
+    w.position.set(sx*0.33, 0.28, 0.56);
+    headGroup.add(w);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), eyeB);
+    p.position.set(sx*0.36, 0.30, 0.68);
+    headGroup.add(p);
+  }
+})();
+scene.add(headGroup);
+
+const bodyMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.45, metalness:0.08 });
+const bodyMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), bodyMat, MAXSEG);
+bodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+bodyMesh.frustumCulled = false;
+bodyMesh.count = 0;
+scene.add(bodyMesh);
+
+const snake = {
+  up:  new THREE.Vector3(1,0,0),      // нормаль головы (единичная)
+  dir: new THREE.Vector3(0,0,1),      // касательное направление (единичное)
+  speed: 3.4,
+  score: 0,
+  count: 8,
+  path: [],
+  segPos: [],
+  segRad: [],
+  bank: 0
+};
+for (let i=0;i<MAXSEG;i++){ snake.segPos.push(new THREE.Vector3()); snake.segRad.push(BODY_R); }
+
+/* временные векторы — строго разовые, без переиспользования между шагами */
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _m4 = new THREE.Matrix4(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const _s1 = new THREE.Vector3();
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
+
+const STATE_MENU='menu', STATE_PLAY='play', STATE_DYING='dying', STATE_OVER='over';
+let state = STATE_MENU;
+let paused = false;
+let deathTimer = 0;
+
+function baseSpeed(){ return Math.min(7.4, 3.4 + 0.13*snake.score); }
+
+function v3FromLatLon(lat, lon, radius){
+  const th = (90-lat)*DEG;
+  const ph = lon*DEG + Math.PI;
+  return new THREE.Vector3(
+    -radius*Math.cos(ph)*Math.sin(th),
+     radius*Math.cos(th),
+     radius*Math.sin(ph)*Math.sin(th));
+}
+function latLonFromVec(v){
+  const r = v.length() || 1;
+  const lat = Math.asin(clamp(v.y/r,-1,1))/DEG;
+  let lon = Math.atan2(v.z, -v.x)/DEG - 180;
+  lon = ((lon+180)%360+360)%360 - 180;
+  return { lat, lon };
+}
+function maskAt(v){
+  const ll = latLonFromVec(v);
+  const x = clamp(Math.floor((ll.lon+180)/360*TW), 0, TW-1);
+  const y = clamp(Math.floor((90-ll.lat)/180*TH), 0, TH-1);
+  return EARTH.maskHi[(y*TW+x)*4]/255;
+}
+
+function findStartPoint(){
+  const cand = [[46,26],[42,-95],[38,-4],[50,30],[35,110],[28,78],[48,-0.5]];
+  for (const c of cand){
+    const v = v3FromLatLon(c[0], c[1], 1);
+    if (maskAt(v) > 0.6) return v;
+  }
+  return v3FromLatLon(45,25,1);
+}
+
+function resetSnake(){
+  snake.score = 0;
+  snake.count = 8;
+  snake.speed = baseSpeed();
+  const up = findStartPoint().normalize();
+  snake.up.copy(up);
+  /* восточное направление */
+  const east = _v1.set(0,1,0).cross(up).normalize();
+  snake.dir.copy(east);
+  snake.bank = 0;
+  /* засев траектории (все точки — на радиусе тела!) */
+  snake.path.length = 0;
+  for (let i=60;i>=0;i--){
+    const s = i*0.05;
+    const a = s/BODY_PATH_R;
+    const n = _v2.copy(up).multiplyScalar(Math.cos(a));
+    n.addScaledVector(snake.dir, -Math.sin(a));
+    snake.path.push(n.clone().normalize().multiplyScalar(BODY_PATH_R));
+  }
+  headGroup.visible = true;
+  bodyMesh.count = snake.count;
+}
+
+function recordPath(){
+  const target = _v1.copy(snake.up).multiplyScalar(BODY_PATH_R);
+  let guard = 0;
+  while (guard++ < 64){
+    const last = snake.path[snake.path.length-1];
+    const dot = clamp(last.dot(target)/(BODY_PATH_R*BODY_PATH_R), -1, 1);
+    const ang = Math.acos(dot);
+    const arc = ang*BODY_PATH_R;
+    if (arc < PATH_STEP) break;
+    const f = PATH_STEP/arc;
+    const p = _v2.copy(last).lerp(target, f);
+    p.normalize().multiplyScalar(BODY_PATH_R);
+    snake.path.push(p.clone());
+  }
+  /* финальная точка — ровно позиция головы (тот же радиус!) */
+  snake.path.push(target.clone());
+}
+
+function sampleBody(){
+  const path = snake.path, n = path.length;
+  const count = snake.count;
+  let idx = n-1, acc = 0;
+  for (let i=0;i<count;i++){
+    const need = i*SPACING;
+    while (idx>0 && acc<need){
+      acc += path[idx].distanceTo(path[idx-1]);
+      idx--;
+    }
+    const out = snake.segPos[i];
+    if (idx >= n-1){
+      out.copy(path[n-1]);
+    } else {
+      const d = path[idx].distanceTo(path[idx+1]);
+      const a1 = acc - d;
+      const f = d>1e-6 ? clamp((need-a1)/d, 0, 1) : 0;
+      out.copy(path[idx+1]).lerp(path[idx], f);
+      out.normalize().multiplyScalar(BODY_PATH_R);
+    }
+    snake.segRad[i] = BODY_R * (0.62 + 0.38*(1 - i/Math.max(1,count-1)));
+  }
+  /* подрезка истории */
+  if (idx > 2) snake.path.splice(0, idx-2);
+}
+
+function updateSnake(dt){
+  /* --- поворот --- */
+  let turnIn = 0;
+  if (keys.left)  turnIn += 1;   // положительный угол = влево
+  if (keys.right) turnIn -= 1;   // отрицательный = вправо
+  if (turnIn !== 0){
+    const a = turnIn * 2.2 * dt;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const cross = _v1.copy(snake.up).cross(snake.dir);
+    snake.dir.multiplyScalar(ca).addScaledVector(cross, sa).normalize();
+  }
+
+  /* --- скорость --- */
+  const bs = baseSpeed();
+  let target = bs;
+  if (keys.boost) target = bs*1.6;
+  if (keys.brake) target = bs;
+  target = Math.min(target, 11);
+  snake.speed += (target - snake.speed) * (1 - Math.exp(-dt/0.3));
+  if (snake.speed < bs) snake.speed = bs;
+
+  /* --- перемещение по геодезической --- */
+  const a = (snake.speed*dt)/R;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const newUp  = _v1.copy(snake.up).multiplyScalar(ca).addScaledVector(snake.dir, sa).normalize();
+  const newDir = _v2.copy(snake.up).multiplyScalar(-sa).addScaledVector(snake.dir, ca).normalize();
+  snake.up.copy(newUp);
+  snake.dir.copy(newDir);
+
+  recordPath();
+  sampleBody();
+
+  /* --- голова --- */
+  const headPos = _v3.copy(snake.up).multiplyScalar(R+HEAD_LIFT);
+  headGroup.position.copy(headPos);
+
+  const right = _v1.copy(snake.up).cross(snake.dir).normalize(); // = u × t
+  _m4.makeBasis(right, snake.up, snake.dir);
+  _q1.setFromRotationMatrix(_m4);
+  const bankTarget = -turnIn * 0.42;
+  snake.bank += (bankTarget - snake.bank) * (1 - Math.exp(-dt/0.18));
+  headGroup.quaternion.copy(_q1);
+
+  /* --- тело (InstancedMesh) --- */
+  const count = snake.count;
+  for (let i=0;i<count;i++){
+    const p = snake.segPos[i];
+    const r = snake.segRad[i];
+    _s1.set(r,r,r);
+    _m4.compose(p, _q2.identity(), _s1);
+    bodyMesh.setMatrixAt(i, _m4);
+    const t = count>1 ? i/(count-1) : 0;
+    _c1.setHSL(0.32 - 0.13*t, 0.72 - 0.22*t, 0.55 - 0.20*t);
+    bodyMesh.setColorAt(i, _c1);
+  }
+  bodyMesh.count = count;
+  bodyMesh.instanceMatrix.needsUpdate = true;
+  if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
+
+  /* --- столкновение с телом (первые 6 сегментов — милосердие) --- */
+  const hx = headPos.x, hy = headPos.y, hz = headPos.z;
+  for (let i=6;i<count;i++){
+    const p = snake.segPos[i];
+    const dx = p.x-hx, dy = p.y-hy, dz = p.z-hz;
+    const rr = 0.50 + snake.segRad[i];
+    if (dx*dx+dy*dy+dz*dz < rr*rr){ die(); break; }
+  }
+}
+
+/* =========================================================================
+   5. Яблоко
+   ========================================================================= */
+const glowTexApple = new THREE.CanvasTexture(radialSprite(128,[
+  [0,'rgba(255,220,150,0.95)'],[0.35,'rgba(255,120,60,0.45)'],[1,'rgba(255,60,20,0)']]));
+
+const appleGroup = new THREE.Group();
+(function buildApple(){
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 26, 20),
+    new THREE.MeshStandardMaterial({ color:0xd82b2b, roughness:0.34, metalness:0.05,
+      emissive:0x4a0808, emissiveIntensity:0.7 }));
+  body.scale.set(1,0.95,1);
+  appleGroup.add(body);
+
+  const dent = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10),
+    new THREE.MeshStandardMaterial({ color:0x7d1414, roughness:0.7 }));
+  dent.position.set(0,0.43,0); dent.scale.set(1,0.5,1);
+  appleGroup.add(dent);
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.05,0.3,8),
+    new THREE.MeshStandardMaterial({ color:0x5a3b1e, roughness:0.95 }));
+  stem.position.set(0.02,0.6,0); stem.rotation.z = 0.24;
+  appleGroup.add(stem);
+
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8),
+    new THREE.MeshStandardMaterial({ color:0x38a852, roughness:0.65 }));
+  leaf.position.set(0.16,0.68,0.02);
+  leaf.scale.set(1.5,0.22,0.8);
+  leaf.rotation.set(0.3,0.5,0.45);
+  appleGroup.add(leaf);
+
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexApple, color:0xff8a55,
+    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0.85 }));
+  glow.scale.set(2.6,2.6,1);
+  appleGroup.add(glow);
+})();
+scene.add(appleGroup);
+
+const appleLight = new THREE.PointLight(0xff6a33, 2.2, 14, 2);
+scene.add(appleLight);
+
+const apple = { up:new THREE.Vector3(1,0,0), pos:new THREE.Vector3(), active:false, phase:0 };
+
+function spawnApple(){
+  let bestU = null, bestScore = -1e9;
+  for (let k=0;k<48;k++){
+    const v = new THREE.Vector3(Math.random()*2-1, Math.random()*2-1, Math.random()*2-1);
+    if (v.lengthSq() < 1e-4) continue;
+    v.normalize();
+    const angHead = Math.acos(clamp(v.dot(snake.up), -1, 1));
+    if (angHead < 0.85) continue;
+    let minBody = 2;
+    for (let i=0;i<snake.count;i+=4){
+      const d = v.dot(snake.segPos[i]);
+      const ang = Math.acos(clamp(d/(BODY_PATH_R), -1, 1));
+      if (ang < minBody) minBody = ang;
+    }
+    if (minBody < 0.30) continue;
+    const onLand = maskAt(v) > 0.5 ? 1 : 0;
+    const sc = onLand*1.2 - Math.abs(angHead-2.0)*0.25 + Math.random()*0.6;
+    if (sc > bestScore){ bestScore = sc; bestU = v; }
+  }
+  if (!bestU) bestU = new THREE.Vector3(Math.random()*2-1, Math.random()*2-1, Math.random()*2-1).normalize();
+  apple.up.copy(bestU);
+  apple.pos.copy(bestU).multiplyScalar(R+0.48);
+  apple.active = true;
+  apple.phase = Math.random()*10;
+
+  appleGroup.visible = true;
+  appleGroup.position.copy(apple.pos);
+  _q1.setFromUnitVectors(_v1.set(0,1,0), apple.up);
+  appleGroup.quaternion.copy(_q1);
+  appleLight.position.copy(apple.up).multiplyScalar(R+1.6);
+  appleLight.visible = true;
+}
+
+/* кольца-эффекты */
+const ringGeo = new THREE.RingGeometry(0.55, 0.8, 40);
+const ringMatBase = new THREE.MeshBasicMaterial({ color:0xffd27a, transparent:true, opacity:0.95,
+  side:THREE.DoubleSide, blending:THREE.AdditiveBlending, depthWrite:false });
+const rings = [];
+function spawnRing(pos, up){
+  const m = new THREE.Mesh(ringGeo, ringMatBase.clone());
+  m.position.copy(pos);
+  m.quaternion.setFromUnitVectors(_v1.set(0,0,1), up);
+  m.lookAt(0,0,0);
+  scene.add(m);
+  rings.push({ mesh:m, t:0 });
+}
+function updateRings(dt){
+  for (let i=rings.length-1;i>=0;i--){
+    const r = rings[i];
+    r.t += dt;
+    const k = r.t/0.65;
+    if (k >= 1){ scene.remove(r.mesh); r.mesh.material.dispose(); rings.splice(i,1); continue; }
+    const s = 1 + k*2.6;
+    r.mesh.scale.set(s,s,s);
+    r.mesh.material.opacity = 0.95*(1-k);
+  }
+}
+
+/* =========================================================================
+   6. Камера
+   ========================================================================= */
+const CAM_BACK = 4.3, CAM_UP = 2.5;
+const camPos  = new THREE.Vector3(0, 6, 30);
+const camLook = new THREE.Vector3(0,0,0);
+const camUp   = new THREE.Vector3(0,1,0);
+let orbitAngle = 0.7;
+let fovCurrent = 62;
+let shake = 0;
+
+function updateFollowCamera(dt){
+  const headPos = _v1.copy(snake.up).multiplyScalar(R+HEAD_LIFT);
+  const desired = _v2.copy(headPos).addScaledVector(snake.dir, -CAM_BACK).addScaledVector(snake.up, CAM_UP);
+  const look    = _v3.copy(headPos).addScaledVector(snake.dir, 2.2);
+
+  const k1 = 1 - Math.exp(-6.5*dt);
+  const k2 = 1 - Math.exp(-9.5*dt);
+  camPos.lerp(desired, k1);
+  camLook.lerp(look, k2);
+  camUp.lerp(snake.up, 1 - Math.exp(-7*dt)).normalize();
+
+  camera.position.copy(camPos);
+  if (shake > 0.001){
+    camera.position.x += (Math.random()-0.5)*shake*0.8;
+    camera.position.y += (Math.random()-0.5)*shake*0.8;
+    camera.position.z += (Math.random()-0.5)*shake*0.8;
+  }
+  camera.up.copy(camUp);
+  camera.lookAt(camLook);
+
+  const bs = baseSpeed();
+  const boostT = clamp((snake.speed - bs)/(bs*0.6), 0, 1);
+  const wantFov = 62 + 8*boostT;
+  if (Math.abs(wantFov-fovCurrent) > 0.02){
+    fovCurrent += (wantFov-fovCurrent)*(1-Math.exp(-4*dt));
+    camera.fov = fovCurrent;
+    camera.updateProjectionMatrix();
+  }
+  headLamp.position.copy(headPos).addScaledVector(snake.up, 2.2);
+}
+function updateOrbitCamera(dt){
+  orbitAngle += dt*0.075;
+  const r = 27, h = 8.5;
+  const desired = _v1.set(Math.cos(orbitAngle)*r, h, Math.sin(orbitAngle)*r);
+  camPos.lerp(desired, 1-Math.exp(-1.6*dt));
+  camLook.lerp(_v2.set(0,0,0), 1-Math.exp(-1.6*dt));
+  camUp.lerp(_v3.set(0,1,0), 1-Math.exp(-1.6*dt)).normalize();
+  camera.position.copy(camPos);
+  camera.up.copy(camUp);
+  camera.lookAt(camLook);
+  if (fovCurrent !== 62){
+    fovCurrent += (62-fovCurrent)*(1-Math.exp(-3*dt));
+    camera.fov = fovCurrent; camera.updateProjectionMatrix();
+  }
+}
+
+/* =========================================================================
+   7. Управление
+   ========================================================================= */
+const keys = { left:false, right:false, boost:false, brake:false };
+
+function keyDown(code){
+  switch(code){
+    case 'ArrowLeft': case 'KeyA':  keys.left = true; break;
+    case 'ArrowRight':case 'KeyD':  keys.right = true; break;
+    case 'ArrowUp':   case 'KeyW':  keys.boost = true; break;
+    case 'ArrowDown': case 'KeyS':  keys.brake = true; break;
+    case 'KeyP':                    togglePause(); break;
+    case 'KeyM':                    toggleMute(); break;
+    case 'Space': case 'Enter':
+      if (state===STATE_MENU) startGame();
+      else if (state===STATE_OVER) startGame();
+      else if (paused) togglePause();
+      break;
+  }
+}
+function keyUp(code){
+  switch(code){
+    case 'ArrowLeft': case 'KeyA':  keys.left = false; break;
+    case 'ArrowRight':case 'KeyD':  keys.right = false; break;
+    case 'ArrowUp':   case 'KeyW':  keys.boost = false; break;
+    case 'ArrowDown': case 'KeyS':  keys.brake = false; break;
+  }
+}
+window.addEventListener('keydown', e=>{
+  if (e.code.startsWith('Arrow') || e.code==='Space') e.preventDefault();
+  if (e.repeat) return;
+  Sound.unlock();
+  keyDown(e.code);
+});
+window.addEventListener('keyup', e=>{ keyUp(e.code); });
+window.addEventListener('blur', ()=>{ for (const k in keys) keys[k]=false; });
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+});
+
+/* экранные кнопки */
+function bindHold(el, on, off){
+  el.addEventListener('pointerdown', e=>{ e.preventDefault(); Sound.unlock(); on(); el.setPointerCapture(e.pointerId); });
+  const end = e=>{ off(); };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerleave', end);
+}
+bindHold(document.getElementById('btnL'), ()=>keys.left=true,  ()=>keys.left=false);
+bindHold(document.getElementById('btnR'), ()=>keys.right=true, ()=>keys.right=false);
+
+/* =========================================================================
+   8. Интерфейс
+   ========================================================================= */
+const elScore   = document.getElementById('scoreV');
+const elBest    = document.getElementById('bestV');
+const elArrow   = document.getElementById('arrow');
+const elFlash   = document.getElementById('flash');
+const elMenu    = document.getElementById('menu');
+const elPause   = document.getElementById('pauseOv');
+const elOver    = document.getElementById('overOv');
+const elFinalS  = document.getElementById('finalScore');
+const elFinalB  = document.getElementById('finalBest');
+const elBadge   = document.getElementById('newBadge');
+const elLoader  = document.getElementById('loader');
+const elSound   = document.getElementById('soundBtn');
+
+let best = Number(localStorage.getItem('snake3d_best') || 0);
+let newRecord = false;
+elBest.textContent = best;
+
+function updateHUD(){
+  elScore.textContent = snake.score;
+  elBest.textContent = best;
+}
+function addScore(n){
+  snake.score += n;
+  if (snake.score > best){
+    best = snake.score;
+    localStorage.setItem('snake3d_best', String(best));
+    newRecord = true;
+  }
+  updateHUD();
+}
+function togglePause(){
+  if (state !== STATE_PLAY) return;
+  paused = !paused;
+  elPause.classList.toggle('hidden', !paused);
+  if (!paused) for (const k in keys) keys[k]=false;
+}
+document.addEventListener('visibilitychange', ()=>{
+  if (NOAUTOPAUSE) return;
+  if (document.hidden && state===STATE_PLAY && !paused) togglePause();
+});
+
+document.getElementById('startBtn').addEventListener('click', ()=>{ Sound.unlock(); startGame(); });
+document.getElementById('againBtn').addEventListener('click', ()=>{ Sound.unlock(); startGame(); });
+document.getElementById('resumeBtn').addEventListener('click', ()=>{ togglePause(); });
+
+function startGame(){
+  elMenu.classList.add('hidden');
+  elOver.classList.add('hidden');
+  elPause.classList.add('hidden');
+  elBadge.classList.remove('on');
+  newRecord = false;
+  paused = false;
+  resetSnake();
+  spawnApple();
+  updateHUD();
+  state = STATE_PLAY;
+  Sound.sfxStart();
+  Sound.startMusic();
+}
+function die(){
+  if (state !== STATE_PLAY) return;
+  state = STATE_DYING;
+  deathTimer = 0;
+  shake = 0.9;
+  keys.left = keys.right = keys.boost = keys.brake = false;
+  elFlash.style.opacity = '1';
+  setTimeout(()=>{ elFlash.style.opacity = '0'; }, 130);
+  Sound.sfxDeath();
+}
+function showGameOver(){
+  state = STATE_OVER;
+  elFinalS.textContent = snake.score;
+  elFinalB.textContent = best;
+  if (newRecord) elBadge.classList.add('on'); else elBadge.classList.remove('on');
+  elOver.classList.remove('hidden');
+  headGroup.visible = false;
+  Sound.stopMusic();
+}
+
+/* стрелка на яблоко */
+const _av = new THREE.Vector3();
+function updateArrow(){
+  if (state !== STATE_PLAY || !apple.active || paused){ elArrow.style.display='none'; return; }
+
+  const camDist = camera.position.length();
+  const toApple = _av.copy(apple.pos).sub(camera.position).normalize();
+  const toCenter = _v1.copy(camera.position).negate().normalize();
+  const angToApple = Math.acos(clamp(toApple.dot(toCenter), -1, 1));
+  const horizon = Math.acos(clamp(R/(camDist||1), -1, 1));
+  const occluded = angToApple > horizon;
+
+  const ndc = _v2.copy(apple.pos).project(camera);
+  const view = _v3.copy(apple.pos).applyMatrix4(camera.matrixWorldInverse);
+  const onScreen = !occluded && ndc.z < 1 && Math.abs(ndc.x) < 0.96 && Math.abs(ndc.y) < 0.96;
+
+  if (onScreen){ elArrow.style.display='none'; return; }
+
+  let dx = ndc.x, dy = ndc.y;
+  if (view.z > 0){ dx = -dx; dy = -dy; }
+  if (!isFinite(dx) || !isFinite(dy) || (dx===0 && dy===0)){ dx = 1; dy = 0; }
+  const len = Math.hypot(dx,dy) || 1;
+  dx/=len; dy/=len;
+
+  const margin = 62;
+  const hw = window.innerWidth/2 - margin;
+  const hh = window.innerHeight/2 - margin;
+  const sx = dx!==0 ? Math.abs(hw/dx) : 1e9;
+  const sy = dy!==0 ? Math.abs(hh/dy) : 1e9;
+  const s = Math.min(sx, sy);
+  const px = window.innerWidth/2 + dx*s;
+  const py = window.innerHeight/2 - dy*s;
+  const ang = Math.atan2(-dy, dx)*180/Math.PI;
+
+  elArrow.style.display = 'block';
+  elArrow.style.left = px+'px';
+  elArrow.style.top  = py+'px';
+  elArrow.style.transform = `translate(-50%,-50%) rotate(${ang}deg)`;
+}
+
+/* =========================================================================
+   9. Звук (Web Audio, процедурный чиптюн)
+   ========================================================================= */
+const Sound = (()=>{
+  let ctx=null, master=null, musicBus=null, leadBus=null, sfxBus=null, echo=null;
+  let noiseBuf=null;
+  let started=false, musicOn=false, stepTime=0, stepIdx=0, timer=null;
+  let muted = localStorage.getItem('snake3d_mute')==='1';
+
+  const BPM = 108;
+  const S16 = 60/BPM/4;
+  const BASS_ROOTS = [45,41,48,43];
+  const LEAD = [
+    72,0,0,76, 0,0,74,0, 72,0,0,69, 0,0,0,0,
+    74,0,0,77, 0,0,76,0, 74,0,0,71, 0,0,0,0,
+    76,0,0,79, 0,0,77,0, 76,0,0,72, 0,0,0,0,
+    74,0,72,0, 71,0,69,0, 71,0,72,0, 0,0,0,0
+  ];
+  const midi = m => 440*Math.pow(2,(m-69)/12);
+
+  function unlock(){
+    if (NOAUDIO) return;
+    if (!ctx) init();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  }
+  function init(){
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = muted?0:0.85; master.connect(ctx.destination);
+      musicBus = ctx.createGain(); musicBus.gain.value = 0.30; musicBus.connect(master);
+      sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(master);
+      leadBus = ctx.createGain(); leadBus.gain.value = 0.8;
+      echo = ctx.createDelay(1.0); echo.delayTime.value = 0.269;
+      const fb = ctx.createGain(); fb.gain.value = 0.30;
+      const wet = ctx.createGain(); wet.gain.value = 0.34;
+      leadBus.connect(musicBus);
+      leadBus.connect(echo);
+      echo.connect(fb); fb.connect(echo);
+      echo.connect(wet); wet.connect(master);
+
+      const len = Math.floor(ctx.sampleRate*1.0);
+      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const nd = noiseBuf.getChannelData(0);
+      for (let i=0;i<len;i++) nd[i] = Math.random()*2-1;
+    }catch(e){ ctx=null; }
+  }
+  function setMuted(m){
+    muted = m;
+    localStorage.setItem('snake3d_mute', m?'1':'0');
+    if (master) master.gain.value = m?0:0.85;
+    elSound.textContent = m?'🔇':'🔊';
+  }
+  function toggleMute(){ setMuted(!muted); }
+  elSound.textContent = muted?'🔇':'🔊';
+  elSound.addEventListener('click', ()=>{ unlock(); toggleMute(); });
+
+  function tone(freq, t, dur, type, gain, bus){
+    if (!ctx) return;
+    const o = ctx.createOscillator(); o.type = type||'square';
+    o.frequency.setValueAtTime(freq, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g); g.connect(bus||musicBus);
+    o.start(t); o.stop(t+dur+0.03);
+  }
+  function kick(t){
+    if (!ctx) return;
+    const o=ctx.createOscillator(); o.type='sine';
+    o.frequency.setValueAtTime(150,t);
+    o.frequency.exponentialRampToValueAtTime(46,t+0.11);
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(0.85,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.24);
+    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t+0.26);
+  }
+  function snare(t){
+    if (!ctx) return;
+    const src=ctx.createBufferSource(); src.buffer=noiseBuf;
+    const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=1100;
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(0.42,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.16);
+    src.connect(hp); hp.connect(g); g.connect(musicBus);
+    src.start(t); src.stop(t+0.2);
+    tone(180, t, 0.09, 'triangle', 0.20, musicBus);
+  }
+  function hat(t, open){
+    if (!ctx) return;
+    const src=ctx.createBufferSource(); src.buffer=noiseBuf;
+    const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=7200;
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(open?0.16:0.10, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t+(open?0.13:0.045));
+    src.connect(hp); hp.connect(g); g.connect(musicBus);
+    src.start(t); src.stop(t+0.16);
+  }
+  function bassNote(m, t){
+    const f = midi(m);
+    tone(f, t, 0.20, 'triangle', 0.34, musicBus);
+    tone(f*0.5, t, 0.22, 'sine', 0.22, musicBus);
+  }
+  function leadNote(m, t){
+    const f = midi(m);
+    tone(f, t, 0.20, 'square', 0.085, leadBus);
+    tone(f*2, t, 0.12, 'square', 0.030, leadBus);
+  }
+  function playStep(i, t){
+    const bar = Math.floor(i/16), s = i%16;
+    if (s===0||s===8||s===10) kick(t);
+    if (s===4||s===12) snare(t);
+    if (s%2===1) hat(t, s===7||s===15);
+    if (s===0||s===6||s===8||s===14) bassNote(BASS_ROOTS[bar], t);
+    const n = LEAD[i%64];
+    if (n) leadNote(n, t);
+  }
+  function schedule(){
+    if (!ctx || !musicOn) return;
+    while (stepTime < ctx.currentTime + 0.15){
+      playStep(stepIdx, Math.max(stepTime, ctx.currentTime+0.01));
+      stepTime += S16;
+      stepIdx = (stepIdx+1)%64;
+    }
+  }
+  function startMusic(){
+    if (NOAUDIO || !ctx || musicOn) return;
+    musicOn = true;
+    stepTime = ctx.currentTime + 0.06;
+    stepIdx = 0;
+    if (!timer) timer = setInterval(schedule, 40);
+  }
+  function stopMusic(){
+    musicOn = false;
+  }
+
+  /* --- SFX --- */
+  function sfxStart(){
+    if (NOAUDIO || !ctx) return;
+    const t = ctx.currentTime;
+    [60,64,67,72].forEach((m,i)=> tone(midi(m), t+i*0.075, 0.16, 'square', 0.14, sfxBus));
+  }
+  function sfxEat(n){
+    if (NOAUDIO || !ctx) return;
+    const t = ctx.currentTime;
+    const f = 620*Math.pow(2, Math.min(n,26)/26);
+    tone(f, t, 0.09, 'square', 0.22, sfxBus);
+    tone(f*1.5, t+0.06, 0.09, 'square', 0.16, sfxBus);
+    tone(f*2, t+0.12, 0.10, 'triangle', 0.14, sfxBus);
+  }
+  function sfxDeath(){
+    if (NOAUDIO || !ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type='sawtooth';
+    o.frequency.setValueAtTime(420, t);
+    o.frequency.exponentialRampToValueAtTime(55, t+0.85);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.34, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t+0.9);
+    o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t+0.95);
+    const src=ctx.createBufferSource(); src.buffer=noiseBuf;
+    const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=900;
+    const ng=ctx.createGain(); ng.gain.setValueAtTime(0.28,t);
+    ng.gain.exponentialRampToValueAtTime(0.001,t+0.6);
+    src.connect(lp); lp.connect(ng); ng.connect(sfxBus); src.start(t); src.stop(t+0.65);
+  }
+  function sfxRecord(){
+    if (NOAUDIO || !ctx) return;
+    const t = ctx.currentTime;
+    [72,76,79,84,88].forEach((m,i)=> tone(midi(m), t+i*0.09, 0.22, 'square', 0.16, sfxBus));
+  }
+  return { unlock, startMusic, stopMusic, sfxStart, sfxEat, sfxDeath, sfxRecord, toggleMute, setMuted };
+})();
+
+/* =========================================================================
+   10. Игровой цикл
+   ========================================================================= */
+let lastTime = 0;
+
+function updateAppleFX(dt){
+  if (!apple.active) return;
+  apple.phase += dt;
+  const pulse = 1 + 0.07*Math.sin(apple.phase*3.4);
+  appleGroup.scale.setScalar(pulse);
+  appleGroup.rotateY(dt*1.1);
+  appleLight.intensity = 1.9 + 0.7*Math.sin(apple.phase*3.4);
+}
+
+function update(dt){
+  clouds.rotation.y += dt*0.0055;
+  updateRings(dt);
+  updateAppleFX(dt);
+
+  if (state === STATE_PLAY){
+    if (!paused){
+      updateSnake(dt);
+      if (state === STATE_PLAY && apple.active){
+        /* проверка поедания — отдельные векторы, без переиспользования */
+        const headPos = _v1.copy(snake.up).multiplyScalar(R+HEAD_LIFT);
+        const d = headPos.distanceTo(apple.pos);
+        if (d < 1.05){
+          spawnRing(apple.pos, apple.up);
+          apple.active = false;
+          appleGroup.visible = false;
+          appleLight.visible = false;
+          addScore(1);
+          spawnApple();
+          Sound.sfxEat(snake.score);
+          if (newRecord) Sound.sfxRecord();
+          snake.count = Math.min(MAXSEG, snake.count + 3);
+          const bs = baseSpeed();
+          if (snake.speed < bs) snake.speed = bs;
+        }
+      }
+      updateFollowCamera(dt);
+    }
+  } else if (state === STATE_DYING){
+    deathTimer += dt;
+    shake = Math.max(0, shake - dt*1.8);
+    updateFollowCamera(dt);
+    if (deathTimer > 1.1) showGameOver();
+  } else {
+    updateOrbitCamera(dt);
+  }
+}
+
+function frame(now){
+  requestAnimationFrame(frame);
+  if (!lastTime) lastTime = now;
+  let dt = (now - lastTime)/1000;
+  lastTime = now;
+  if (dt > 0.05) dt = 0.05;            // клэмп dt
+  if (dt < 0)  dt = 0;
+
+  update(dt);
+  renderer.render(scene, camera);
+  updateArrow();
+}
+
+/* =========================================================================
+   11. Старт
+   ========================================================================= */
+function bootstrap(){
+  updateHUD();
+  resetSnake();
+  headGroup.visible = false;
+  bodyMesh.count = 0;
+  camPos.set(0, 9, 28);
+  camera.position.copy(camPos);
+  camera.lookAt(0,0,0);
+  elLoader.style.display = 'none';
+  requestAnimationFrame(frame);
+}
+/* даём браузеру нарисовать загрузчик, затем строим сцену */
+requestAnimationFrame(()=> setTimeout(bootstrap, 20));
+</script>
+</body>
+</html>
