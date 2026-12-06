@@ -25,6 +25,16 @@ window.PROJECTS = [
     accent: '#6ee7ff',
   },
   {
+    id: 'zombie-td',
+    title: 'БАСТИОН 3D — Оборона от зомби',
+    type: 'game',
+    tag: '3D Tower Defense',
+    description: 'Тактическая 3D-оборона базы от волн зомби: 8 видов башен с улучшениями, 4 локации и авиаудары.',
+    href: './projects/zombie-td/',
+    cover: './projects/zombie-td/cover.jpg',
+    accent: '#fbbf24',
+  },
+  {
     id: 'cold-island',
     title: 'Холодный остров',
     type: 'game',
