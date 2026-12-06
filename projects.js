@@ -5,6 +5,18 @@
 
 window.PROJECTS = [
   {
+    id: 'apollo-11-landing',
+    title: 'Аполлон-11 · Первое прилунение (3D)',
+    type: 'video',
+    tag: '3D-Ролик · Космос',
+    description: 'Реалистичная 3D-реконструкция миссии «Аполлон-11»: посадка лунного модуля «Орёл» в Море Спокойствия и первый шаг Нила Армстронга.',
+    model: 'Antigravity geminy 4 neon high',
+    prompt: 'Создай html страницу с 3D графикой с реалистичной графикой полета на на луну корабля апполон, С ПЕРВЫМ ПРИлунением.',
+    href: './projects/apollo-11-landing/',
+    cover: './projects/apollo-11-landing/cover.jpg',
+    accent: '#f59e0b',
+  },
+  {
     id: 'apollo-11',
     title: 'Аполлон-11 — полёт на Луну',
     type: 'video',

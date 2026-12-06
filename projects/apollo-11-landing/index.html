@@ -1,0 +1,3785 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Аполлон-11 · Полёт к Луне и Первое Прилунение (3D)</title>
+  <meta name="description" content="Реалистичная интерактивная 3D-визуализация полёта корабля Аполлон-11 к Луне, расстыковки, посадки лунного модуля Орёл в Море Спокойствия и первого шага человека на Луне." />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #020306;
+      color: #e9eef5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #gl-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle film vignette for cinematic Apollo Hasselblad depth */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, 0.58) 100%);
+      z-index: 2;
+    }
+
+    /* Transition flash/fade overlay for smooth orbital -> descent cut */
+    #scene-fade {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s linear;
+      z-index: 3;
+    }
+
+    /* HUD Root */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px 18px;
+      transition: opacity 0.35s ease;
+    }
+
+    #hud.hidden-hud {
+      opacity: 0;
+    }
+
+    #hud.hidden-hud * {
+      pointer-events: none !important;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    /* Mission Header (Top Left) */
+    .mission-header {
+      pointer-events: auto;
+      background: rgba(8, 12, 18, 0.62);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 10px;
+      padding: 11px 15px;
+      max-width: 390px;
+    }
+
+    .mission-kicker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #9cb0c9;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .mission-kicker .sep {
+      opacity: 0.35;
+    }
+
+    .mission-met {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      color: #d7e3f4;
+    }
+
+    .mission-header h1 {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: #f4f7fb;
+      line-height: 1.25;
+      margin-bottom: 3px;
+    }
+
+    .mission-desc {
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: #aebdce;
+    }
+
+    /* Telemetry Panel (Top Right) */
+    .telemetry-panel {
+      pointer-events: auto;
+      background: rgba(8, 12, 18, 0.62);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 10px;
+      padding: 10px 14px;
+      min-width: 248px;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(98px, 1fr));
+      gap: 8px 16px;
+    }
+
+    .tel-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tel-label {
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #7d92ab;
+      font-weight: 600;
+    }
+
+    .tel-val {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+      font-weight: 600;
+      color: #edf3fa;
+    }
+
+    .tel-status-row {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    .status-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      background: rgba(255, 255, 255, 0.05);
+      color: #6b7d93;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: all 0.25s ease;
+    }
+
+    .status-light .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #475669;
+    }
+
+    .status-light.active-engine {
+      background: rgba(235, 145, 52, 0.16);
+      color: #f6ba74;
+      border-color: rgba(235, 145, 52, 0.42);
+    }
+    .status-light.active-engine .dot {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
+
+    .status-light.active-contact {
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+    .status-light.active-contact .dot {
+      background: #38bdf8;
+      box-shadow: 0 0 9px #38bdf8;
+    }
+
+    /* Bottom Area */
+    .hud-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    /* Authentic Radio Comms Caption */
+    .comms-box {
+      pointer-events: none;
+      max-width: 680px;
+      width: 100%;
+      text-align: center;
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: rgba(5, 8, 13, 0.68);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .comms-speaker {
+      font-size: 10.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #d6a45b;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .comms-text {
+      font-size: 13.5px;
+      line-height: 1.4;
+      color: #f1f5f9;
+      font-weight: 400;
+    }
+
+    /* Timeline & Controls Bar */
+    .controls-bar {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 960px;
+      background: rgba(8, 12, 18, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px 14px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    /* Phase Tabs */
+    .phase-strip {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+    }
+
+    .phase-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 6px;
+      padding: 6px 6px;
+      color: #93a7be;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
+    }
+
+    .phase-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e5edf7;
+    }
+
+    .phase-btn.active {
+      background: rgba(214, 164, 91, 0.18);
+      border-color: rgba(214, 164, 91, 0.55);
+      color: #f8e4c1;
+      font-weight: 600;
+    }
+
+    /* Playback & Scrubber Row */
+    .transport-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #edf3fa;
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.18s, border-color 0.18s;
+      white-space: nowrap;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .ctrl-btn.primary {
+      background: rgba(214, 164, 91, 0.24);
+      border-color: rgba(214, 164, 91, 0.58);
+      color: #fae8c8;
+    }
+
+    .ctrl-btn.primary:hover {
+      background: rgba(214, 164, 91, 0.34);
+    }
+
+    .ctrl-btn.active-toggle {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.52);
+      color: #bae6fd;
+    }
+
+    .scrubber-wrap {
+      flex: 1;
+      min-width: 140px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #timeline-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      outline: none;
+      cursor: pointer;
+    }
+
+    #timeline-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e8be7d;
+      border: 2px solid #0b0f17;
+      box-shadow: 0 0 8px rgba(232, 190, 125, 0.55);
+      cursor: pointer;
+    }
+
+    #timeline-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e8be7d;
+      border: 2px solid #0b0f17;
+      cursor: pointer;
+    }
+
+    .hint-text {
+      font-size: 11px;
+      color: #7d91a8;
+      white-space: nowrap;
+    }
+
+    /* Floating Restore HUD button when HUD hidden */
+    #hud-restore-btn {
+      position: fixed;
+      bottom: 16px;
+      right: 18px;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    #hud-restore-btn.visible {
+      opacity: 0.85;
+      pointer-events: auto;
+    }
+
+    /* Loading Overlay */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #020306;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      transition: opacity 0.5s ease;
+    }
+
+    #loading-screen.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loader-ring {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-top-color: #e0b36c;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loader-title {
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .loader-sub {
+      font-size: 12px;
+      color: #74879f;
+    }
+
+    @media (max-width: 760px) {
+      #hud {
+        padding: 10px 10px 12px;
+      }
+      .hud-top {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .mission-header {
+        max-width: none;
+        padding: 9px 12px;
+      }
+      .mission-header h1 {
+        font-size: 15px;
+      }
+      .mission-desc {
+        display: none;
+      }
+      .telemetry-panel {
+        min-width: 0;
+        padding: 8px 12px;
+      }
+      .telemetry-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+      .tel-val {
+        font-size: 12px;
+      }
+      .phase-strip {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .hint-text {
+        display: none;
+      }
+      .comms-text {
+        font-size: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas" aria-label="3D симуляция полёта Аполлон-11 и посадки на Луну"></canvas>
+  <div class="vignette"></div>
+  <div id="scene-fade"></div>
+
+  <div id="loading-screen">
+    <div class="loader-ring"></div>
+    <div class="loader-title">Аполлон-11 · Инициализация 3D</div>
+    <div class="loader-sub">Генерация рельефа Луны, текстур Земли и фольги Каптон...</div>
+  </div>
+
+  <div id="hud">
+    <div class="hud-top">
+      <header class="mission-header">
+        <div class="mission-kicker">
+          <span>АПОЛЛОН-11</span>
+          <span class="sep">·</span>
+          <span>20 ИЮЛЯ 1969</span>
+          <span class="sep">·</span>
+          <span class="mission-met" id="met-display">T+ 002:44:16</span>
+        </div>
+        <h1 id="phase-title">I. Транслунный перелёт (TLI)</h1>
+        <p class="mission-desc" id="phase-desc">Корабль «Колумбия» и лунный модуль «Орёл» покидают околоземную орбиту и берут курс к Луне.</p>
+      </header>
+
+      <aside class="telemetry-panel" aria-label="Телеметрия полёта">
+        <div class="telemetry-grid">
+          <div class="tel-item">
+            <span class="tel-label">Высота</span>
+            <span class="tel-val" id="tel-alt">18 420 км</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">Скорость</span>
+            <span class="tel-val" id="tel-vel">10.82 км/с</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">Тяга двиг.</span>
+            <span class="tel-val" id="tel-thrust">100 %</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">Топливо</span>
+            <span class="tel-val" id="tel-fuel">98.4 %</span>
+          </div>
+        </div>
+        <div class="tel-status-row">
+          <span class="status-light" id="light-engine"><span class="dot"></span>ДВИГАТЕЛЬ</span>
+          <span class="status-light" id="light-contact"><span class="dot"></span>КОНТАКТ</span>
+        </div>
+      </aside>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="comms-box" id="comms-box">
+        <div class="comms-speaker" id="comms-speaker">ХЬЮСТОН · ЦУП</div>
+        <div class="comms-text" id="comms-text">«Аполлон-11, подтверждаем выход на транслунную траекторию. Все системы в норме.»</div>
+      </div>
+
+      <section class="controls-bar" aria-label="Управление миссией">
+        <div class="phase-strip" id="phase-strip">
+          <button class="phase-btn active" data-phase="0">1. Перелёт</button>
+          <button class="phase-btn" data-phase="1">2. Орбита Луны</button>
+          <button class="phase-btn" data-phase="2">3. Расстыковка</button>
+          <button class="phase-btn" data-phase="3">4. Спуск (PDI)</button>
+          <button class="phase-btn" data-phase="4">5. Прилунение</button>
+          <button class="phase-btn" data-phase="5">6. Первый шаг</button>
+        </div>
+
+        <div class="transport-row">
+          <button class="ctrl-btn primary" id="btn-play" title="Пробел — Пауза/Старт">❚❚ Пауза</button>
+          <button class="ctrl-btn" id="btn-speed" title="Скорость воспроизведения">1.0×</button>
+
+          <div class="scrubber-wrap">
+            <input id="timeline-slider" type="range" min="0" max="1000" value="0" step="1" aria-label="Шкала времени миссии" />
+          </div>
+
+          <button class="ctrl-btn" id="btn-cam" title="Клавиша C — режим камеры">Камера: Кино</button>
+          <button class="ctrl-btn" id="btn-audio" title="Включить космический звук и радиосигналы">Звук: Выкл</button>
+          <button class="ctrl-btn" id="btn-hud" title="Клавиша H — скрыть интерфейс">HUD</button>
+          <span class="hint-text">Мышь: обзор · Колесо: зум</span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <button class="ctrl-btn" id="hud-restore-btn">Показать HUD (H)</button>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // =========================================================================
+    // 1. MATH & VECTOR/MATRIX UTILITIES (32-bit FloatArray, zero GC churn)
+    // =========================================================================
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    const smootherstep = (e0, e1, x) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * t * (t * (t * 6 - 15) + 10);
+    };
+
+    const V3 = {
+      create: (x = 0, y = 0, z = 0) => [x, y, z],
+      add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+      sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+      scale: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+      dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+      cross: (a, b) => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+      ],
+      len: (a) => Math.hypot(a[0], a[1], a[2]),
+      norm: (a) => {
+        const l = Math.hypot(a[0], a[1], a[2]) || 1;
+        return [a[0] / l, a[1] / l, a[2] / l];
+      },
+      lerp: (a, b, t) => [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t
+      ]
+    };
+
+    const M4 = {
+      identity: () => new Float32Array([
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1
+      ]),
+      multiply: (a, b) => {
+        const out = new Float32Array(16);
+        for (let col = 0; col < 4; col++) {
+          const b0 = b[col * 4], b1 = b[col * 4 + 1], b2 = b[col * 4 + 2], b3 = b[col * 4 + 3];
+          out[col * 4]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3;
+          out[col * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3;
+          out[col * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+          out[col * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+        }
+        return out;
+      },
+      perspective: (fovRad, aspect, near, far) => {
+        const f = 1.0 / Math.tan(fovRad * 0.5);
+        const nf = 1.0 / (near - far);
+        const out = new Float32Array(16);
+        out[0] = f / aspect;
+        out[5] = f;
+        out[10] = (far + near) * nf;
+        out[11] = -1;
+        out[14] = 2 * far * near * nf;
+        return out;
+      },
+      lookAt: (eye, target, up) => {
+        const z = V3.norm(V3.sub(eye, target));
+        let x = V3.cross(up, z);
+        if (V3.len(x) < 1e-5) x = [1, 0, 0];
+        else x = V3.norm(x);
+        const y = V3.cross(z, x);
+        return new Float32Array([
+          x[0], y[0], z[0], 0,
+          x[1], y[1], z[1], 0,
+          x[2], y[2], z[2], 0,
+          -V3.dot(x, eye), -V3.dot(y, eye), -V3.dot(z, eye), 1
+        ]);
+      },
+      translate: (x, y, z) => new Float32Array([
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        x, y, z, 1
+      ]),
+      scale: (x, y, z) => new Float32Array([
+        x, 0, 0, 0,
+        0, y, 0, 0,
+        0, 0, z, 0,
+        0, 0, 0, 1
+      ]),
+      rotX: (r) => {
+        const c = Math.cos(r), s = Math.sin(r);
+        return new Float32Array([
+          1, 0, 0, 0,
+          0, c, s, 0,
+          0, -s, c, 0,
+          0, 0, 0, 1
+        ]);
+      },
+      rotY: (r) => {
+        const c = Math.cos(r), s = Math.sin(r);
+        return new Float32Array([
+          c, 0, -s, 0,
+          0, 1, 0, 0,
+          s, 0, c, 0,
+          0, 0, 0, 1
+        ]);
+      },
+      rotZ: (r) => {
+        const c = Math.cos(r), s = Math.sin(r);
+        return new Float32Array([
+          c, s, 0, 0,
+          -s, c, 0, 0,
+          0, 0, 1, 0,
+          0, 0, 0, 1
+        ]);
+      },
+      composeTRS: (pos, rotXYZ, scl) => {
+        let m = M4.translate(pos[0], pos[1], pos[2]);
+        if (rotXYZ) {
+          if (rotXYZ[1]) m = M4.multiply(m, M4.rotY(rotXYZ[1]));
+          if (rotXYZ[0]) m = M4.multiply(m, M4.rotX(rotXYZ[0]));
+          if (rotXYZ[2]) m = M4.multiply(m, M4.rotZ(rotXYZ[2]));
+        }
+        if (scl) m = M4.multiply(m, M4.scale(scl[0], scl[1], scl[2]));
+        return m;
+      },
+      normalMatrix3: (m) => {
+        // Compute inverse transpose of upper-left 3x3
+        const a00 = m[0], a01 = m[1], a02 = m[2];
+        const a10 = m[4], a11 = m[5], a12 = m[6];
+        const a20 = m[8], a21 = m[9], a22 = m[10];
+        const b01 = a22 * a11 - a12 * a21;
+        const b11 = -a22 * a10 + a12 * a20;
+        const b21 = a21 * a10 - a11 * a20;
+        let det = a00 * b01 + a01 * b11 + a02 * b21;
+        if (Math.abs(det) < 1e-8) return new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+        det = 1.0 / det;
+        return new Float32Array([
+          b01 * det,
+          (-a22 * a01 + a02 * a21) * det,
+          (a12 * a01 - a02 * a11) * det,
+          b11 * det,
+          (a22 * a00 - a02 * a20) * det,
+          (-a12 * a00 + a02 * a10) * det,
+          b21 * det,
+          (-a21 * a00 + a01 * a20) * det,
+          (a11 * a00 - a01 * a10) * det
+        ]);
+      }
+    };
+
+    // Deterministic Hash & Value/Simplex-style Smooth 2D/3D Noise
+    function hash2(x, y) {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function hash3(x, y, z) {
+      const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function noise2(x, y) {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const a = hash2(ix, iy);
+      const b = hash2(ix + 1, iy);
+      const c = hash2(ix, iy + 1);
+      const d = hash2(ix + 1, iy + 1);
+      return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
+    }
+
+    function noise3(x, y, z) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      const fx = x - ix, fy = y - iy, fz = z - iz;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const uz = fz * fz * (3 - 2 * fz);
+      const n000 = hash3(ix, iy, iz), n100 = hash3(ix + 1, iy, iz);
+      const n010 = hash3(ix, iy + 1, iz), n110 = hash3(ix + 1, iy + 1, iz);
+      const n001 = hash3(ix, iy, iz + 1), n101 = hash3(ix + 1, iy, iz + 1);
+      const n011 = hash3(ix, iy + 1, iz + 1), n111 = hash3(ix + 1, iy + 1, iz + 1);
+      const nx00 = lerp(n000, n100, ux), nx10 = lerp(n010, n110, ux);
+      const nx01 = lerp(n001, n101, ux), nx11 = lerp(n011, n111, ux);
+      return lerp(lerp(nx00, nx10, uy), lerp(nx01, nx11, uy), uz);
+    }
+
+    function fbm2(x, y, oct = 5) {
+      let val = 0, amp = 0.5, freq = 1;
+      for (let i = 0; i < oct; i++) {
+        val += amp * noise2(x * freq, y * freq);
+        freq *= 2.04;
+        amp *= 0.5;
+      }
+      return val;
+    }
+
+    function fbm3(x, y, z, oct = 5) {
+      let val = 0, amp = 0.5, freq = 1;
+      for (let i = 0; i < oct; i++) {
+        val += amp * noise3(x * freq, y * freq, z * freq);
+        freq *= 2.05;
+        amp *= 0.5;
+      }
+      return val;
+    }
+
+    // =========================================================================
+    // 2. WEBGL INITIALIZATION & SHADER COMPILER
+    // =========================================================================
+    const canvas = document.getElementById('gl-canvas');
+    const gl = canvas.getContext('webgl', {
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: false
+    }) || canvas.getContext('experimental-webgl');
+
+    if (!gl) {
+      document.getElementById('loading-screen').innerHTML =
+        '<div class="loader-title">WebGL недоступен</div><div class="loader-sub">Пожалуйста, откройте страницу в браузере с поддержкой WebGL.</div>';
+      return;
+    }
+
+    const extAniso = gl.getExtension('EXT_texture_filter_anisotropic') ||
+                     gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+    const maxAniso = extAniso ? gl.getParameter(extAniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
+    const extUint = gl.getExtension('OES_element_index_uint');
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(sh), src);
+        throw new Error('Shader compile failed');
+      }
+      return sh;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error('Program link error:', gl.getProgramInfoLog(prog));
+        throw new Error('Program link failed');
+      }
+      const uniforms = {};
+      const nU = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < nU; i++) {
+        const info = gl.getActiveUniform(prog, i);
+        uniforms[info.name] = gl.getUniformLocation(prog, info.name);
+      }
+      const attribs = {};
+      const nA = gl.getProgramParameter(prog, gl.ACTIVE_ATTRIBUTES);
+      for (let i = 0; i < nA; i++) {
+        const info = gl.getActiveAttrib(prog, i);
+        attribs[info.name] = gl.getAttribLocation(prog, info.name);
+      }
+      return { prog, u: uniforms, a: attribs };
+    }
+
+    const enabledAttribs = new Set();
+    function useProg(progObj) {
+      enabledAttribs.forEach((loc) => gl.disableVertexAttribArray(loc));
+      enabledAttribs.clear();
+      gl.useProgram(progObj.prog);
+      const locs = Object.values(progObj.a);
+      for (let i = 0; i < locs.length; i++) {
+        if (locs[i] >= 0) {
+          gl.enableVertexAttribArray(locs[i]);
+          enabledAttribs.add(locs[i]);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 3. GLSL SHADERS (PBR Spacecraft, Oren-Nayar Moon, Atmospheric Earth, Plumes, Stars)
+    // =========================================================================
+    const ACES_GLSL = `
+      vec3 acesFilm(vec3 x) {
+        float a = 2.51;
+        float b = 0.03;
+        float c = 2.43;
+        float d = 0.59;
+        float e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+    `;
+
+    // --- A. PBR SPACECRAFT SHADER (Cook-Torrance GGX + Kapton/Metallic Normal Map + Bounce Fill) ---
+    const PBR_VS = `
+      precision highp float;
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec2 aUV;
+      attribute vec3 aTan;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      uniform mat3 uNormalMat;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec3 vTan;
+      varying vec2 vUV;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNorm = normalize(uNormalMat * aNorm);
+        vTan = normalize(uNormalMat * aTan);
+        vUV = aUV;
+        gl_Position = uViewProj * wp;
+      }
+    `;
+
+    const PBR_FS = `
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec3 vTan;
+      varying vec2 vUV;
+
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform vec3 uBounceDir;
+      uniform vec3 uBounceColor;
+      uniform vec3 uEarthshineDir;
+      uniform vec3 uEarthshineColor;
+
+      uniform vec3 uBaseColor;
+      uniform float uMetallic;
+      uniform float uRoughness;
+      uniform vec3 uEmissive;
+      uniform float uUVScale;
+      uniform float uNormalStrength;
+      uniform float uUseAlbedoTex;
+
+      uniform vec3 uPlumeLightPos;
+      uniform vec3 uPlumeLightColor;
+
+      uniform sampler2D uAlbedoTex;
+      uniform sampler2D uNormalTex;
+
+      const float PI = 3.14159265;
+      ${ACES_GLSL}
+
+      float D_GGX(float NoH, float rough) {
+        float a = rough * rough;
+        float a2 = a * a;
+        float d = (NoH * NoH) * (a2 - 1.0) + 1.0;
+        return a2 / max(PI * d * d, 0.0001);
+      }
+
+      float G_Schlick(float NoV, float NoL, float rough) {
+        float r = rough + 1.0;
+        float k = (r * r) / 8.0;
+        float gv = NoV / (NoV * (1.0 - k) + k);
+        float gl = NoL / (NoL * (1.0 - k) + k);
+        return gv * gl;
+      }
+
+      vec3 F_Schlick(float VoH, vec3 F0) {
+        return F0 + (1.0 - F0) * pow(clamp(1.0 - VoH, 0.0, 1.0), 5.0);
+      }
+
+      void main() {
+        vec2 uv = vUV * uUVScale;
+        vec3 N = normalize(vNorm);
+        vec3 T = normalize(vTan - N * dot(vTan, N));
+        vec3 B = cross(N, T);
+        vec3 mapN = texture2D(uNormalTex, uv).xyz * 2.0 - 1.0;
+        mapN.xy *= uNormalStrength;
+        N = normalize(T * mapN.x + B * mapN.y + N * mapN.z);
+
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        vec3 H = normalize(V + L);
+
+        vec3 albedo = uBaseColor;
+        if (uUseAlbedoTex > 0.5) {
+          vec3 texCol = texture2D(uAlbedoTex, uv).rgb;
+          albedo *= pow(texCol, vec3(2.2));
+        }
+
+        float rough = clamp(uRoughness, 0.06, 0.98);
+        float metal = clamp(uMetallic, 0.0, 1.0);
+        vec3 F0 = mix(vec3(0.04), albedo, metal);
+
+        float NoV = max(dot(N, V), 0.001);
+        float NoL = max(dot(N, L), 0.0);
+        float NoH = max(dot(N, H), 0.0);
+        float VoH = max(dot(V, H), 0.0);
+
+        float D = D_GGX(NoH, rough);
+        float G = G_Schlick(NoV, NoL, rough);
+        vec3 F = F_Schlick(VoH, F0);
+
+        vec3 spec = (D * G * F) / max(4.0 * NoV * NoL, 0.001);
+        vec3 kD = (1.0 - F) * (1.0 - metal);
+        vec3 direct = (kD * albedo / PI + spec) * uSunColor * NoL;
+
+        // Subtle lunar/planetary bounce light (essential for authentic Apollo lighting)
+        float bounceWrap = max(dot(N, normalize(uBounceDir)) * 0.65 + 0.35, 0.0);
+        vec3 bounceDiff = albedo * (1.0 - metal * 0.55) * uBounceColor * bounceWrap;
+
+        // Subtle metallic Fresnel glint from bounce/earthshine
+        vec3 R = reflect(-V, N);
+        float rBounce = max(dot(R, normalize(uBounceDir)), 0.0);
+        vec3 bounceSpec = F0 * uBounceColor * pow(rBounce, mix(24.0, 3.0, rough)) * 0.85;
+
+        float earthWrap = max(dot(N, normalize(uEarthshineDir)) * 0.6 + 0.4, 0.0);
+        vec3 earthDiff = albedo * (1.0 - metal * 0.5) * uEarthshineColor * earthWrap;
+
+        // Dynamic engine plume bounce light on LM underside
+        vec3 toPlume = uPlumeLightPos - vWorldPos;
+        float distP = length(toPlume);
+        vec3 Lp = toPlume / max(distP, 0.01);
+        float atten = 1.0 / (1.0 + 0.08 * distP * distP);
+        float NoLp = max(dot(N, Lp), 0.0);
+        vec3 plumeLight = (albedo * (1.0 - metal * 0.4) + F0 * 0.7) * uPlumeLightColor * NoLp * atten;
+
+        // Minimal deep-space ambient so dark edges retain silhouette definition
+        vec3 amb = albedo * vec3(0.012, 0.014, 0.018);
+
+        vec3 col = direct + bounceDiff + bounceSpec + earthDiff + plumeLight + amb + uEmissive;
+        col = acesFilm(col);
+        col = pow(col, vec3(1.0 / 2.2));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    // --- B. EARTH SHADER (Continents, Ocean Specular, City Lights, Swirling Clouds, Atmospheric Rim) ---
+    const EARTH_VS = `
+      precision highp float;
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec2 aUV;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      uniform mat3 uNormalMat;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNorm = normalize(uNormalMat * aNorm);
+        vUV = aUV;
+        gl_Position = uViewProj * wp;
+      }
+    `;
+
+    const EARTH_FS = `
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform float uTime;
+      uniform sampler2D uEarthTex;
+      uniform sampler2D uCloudTex;
+      ${ACES_GLSL}
+
+      void main() {
+        vec3 N = normalize(vNorm);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L = normalize(uSunDir);
+
+        vec4 surf = texture2D(uEarthTex, vUV);
+        vec3 albedo = pow(surf.rgb, vec3(2.2));
+        float oceanMask = surf.a;
+
+        vec2 cloudUV = vec2(fract(vUV.x + uTime * 0.0018), vUV.y);
+        float cloud = texture2D(uCloudTex, cloudUV).r;
+
+        float NoL = dot(N, L);
+        float dayFactor = smoothstep(-0.14, 0.18, NoL);
+        float sunDiff = max(NoL, 0.0);
+
+        // Ocean sun glint
+        vec3 H = normalize(V + L);
+        float spec = pow(max(dot(N, H), 0.0), 48.0) * oceanMask * (1.0 - cloud * 0.85) * 1.15 * smoothstep(0.0, 0.25, NoL);
+
+        // Cloud shadow & bright albedo
+        vec3 groundCol = albedo * (1.0 - cloud * 0.35) * sunDiff * 2.1 + vec3(0.95, 0.92, 0.86) * spec;
+        vec3 cloudCol = vec3(0.95, 0.97, 1.0) * (sunDiff * 1.95 + 0.03 * dayFactor);
+        vec3 lit = mix(groundCol, cloudCol, clamp(cloud * 1.15, 0.0, 0.96));
+
+        // Rayleigh atmospheric limb scattering
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+        vec3 atmoDay = vec3(0.22, 0.56, 1.0) * fresnel * (smoothstep(-0.22, 0.35, NoL) * 1.85 + 0.08);
+        // Subtle sunset orange along the terminator
+        float terminator = exp(-pow((NoL + 0.02) * 8.0, 2.0));
+        vec3 atmoSunset = vec3(0.95, 0.38, 0.14) * terminator * fresnel * 0.55;
+
+        // Subtle warm city lights on night land
+        float nightMask = smoothstep(0.06, -0.22, NoL) * (1.0 - oceanMask) * (1.0 - cloud * 0.7);
+        float citySpark = pow(fract(sin(dot(floor(vUV * vec2(520.0, 260.0)), vec2(12.9898, 78.233))) * 43758.5453), 14.0);
+        vec3 nightLights = vec3(1.0, 0.72, 0.34) * citySpark * nightMask * 0.7;
+
+        vec3 col = lit + atmoDay + atmoSunset + nightLights;
+        col = acesFilm(col);
+        col = pow(col, vec3(1.0 / 2.2));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    // --- C. EARTH ATMOSPHERE HALO SHADER ---
+    const ATMO_FS = `
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      void main() {
+        vec3 N = normalize(vNorm);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        float ndv = abs(dot(N, V));
+        float rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.0) * smoothstep(0.0, 0.24, ndv);
+        float sunSide = smoothstep(-0.35, 0.45, dot(N, L));
+        vec3 col = vec3(0.28, 0.66, 1.0) * rim * sunSide * 2.1;
+        gl_FragColor = vec4(col, clamp(rim * sunSide * 0.95, 0.0, 1.0));
+      }
+    `;
+
+    // --- D. ORBITAL MOON SHADER (Oren-Nayar Lunar Regolith + Normal Map + Sharp Terminator) ---
+    const MOON_FS = `
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec3 vTan;
+      varying vec2 vUV;
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform sampler2D uMoonTex;
+      uniform sampler2D uMoonNorm;
+      ${ACES_GLSL}
+
+      void main() {
+        vec3 N = normalize(vNorm);
+        vec3 T = normalize(vTan - N * dot(vTan, N));
+        vec3 B = cross(N, T);
+        vec3 mapN = texture2D(uMoonNorm, vUV).xyz * 2.0 - 1.0;
+        mapN.xy *= 1.35;
+        N = normalize(T * mapN.x + B * mapN.y + N * mapN.z);
+
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L = normalize(uSunDir);
+
+        vec3 albedo = pow(texture2D(uMoonTex, vUV).rgb, vec3(2.2));
+
+        // Oren-Nayar / Lommel-Seeliger lunar regolith shading (flat diffuse, opposition surge, ultra-sharp terminator)
+        float NoL = max(dot(N, L), 0.0);
+        float NoV = max(dot(N, V), 0.001);
+        float lommel = NoL / max(NoL + NoV * 0.68, 0.001);
+        float opposition = 1.0 + 0.28 * pow(max(dot(V, L), 0.0), 6.0);
+        float geomTerminator = smoothstep(-0.02, 0.08, dot(normalize(vNorm), L));
+
+        // Subtle cool Earthshine on dark side
+        vec3 earthFill = albedo * vec3(0.012, 0.018, 0.028);
+        vec3 col = albedo * vec3(2.35, 2.30, 2.22) * lommel * opposition * geomTerminator + earthFill;
+        col = acesFilm(col);
+        col = pow(col, vec3(1.0 / 2.2));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    // --- E. HIGH-DETAIL 3D LUNAR TERRAIN SHADER (Sea of Tranquility + Projected LM Shadow + Engine Scour + Footprints) ---
+    const TERRAIN_VS = `
+      precision highp float;
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec2 aUV;
+      attribute float aColorVar;
+      uniform mat4 uViewProj;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+      varying float vColorVar;
+      void main() {
+        vWorldPos = aPos;
+        vNorm = aNorm;
+        vUV = aUV;
+        vColorVar = aColorVar;
+        gl_Position = uViewProj * vec4(aPos, 1.0);
+      }
+    `;
+
+    const TERRAIN_FS = `
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+      varying float vColorVar;
+
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform vec3 uLmPos;
+      uniform float uLmShadowStrength;
+      uniform vec3 uPlumePos;
+      uniform float uPlumeIntensity;
+      uniform float uFootprintProgress;
+      uniform sampler2D uRegolithTex;
+      uniform sampler2D uRegolithNorm;
+      ${ACES_GLSL}
+
+      void main() {
+        vec3 N = normalize(vNorm);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L = normalize(uSunDir);
+
+        // Dual-scale seamless tiling for crisp close-up regolith & no far repetition
+        vec2 uvClose = vWorldPos.xz * 0.24;
+        vec2 uvFar = vWorldPos.xz * 0.028;
+
+        vec3 texClose = texture2D(uRegolithTex, uvClose).rgb;
+        vec3 texFar = texture2D(uRegolithTex, uvFar).rgb;
+        float distCam = length(uCamPos - vWorldPos);
+        float closeBlend = smoothstep(140.0, 12.0, distCam);
+
+        vec3 nClose = texture2D(uRegolithNorm, uvClose).xyz * 2.0 - 1.0;
+        vec3 nFar = texture2D(uRegolithNorm, uvFar).xyz * 2.0 - 1.0;
+        vec3 nDetail = mix(nFar * 0.5, nClose * 0.95 + nFar * 0.35, closeBlend);
+
+        // Tangent frame from world XZ
+        vec3 T = normalize(vec3(1.0, 0.0, 0.0) - N * N.x);
+        vec3 B = cross(N, T);
+        vec3 Nf = normalize(N + T * nDetail.x * 0.65 + B * nDetail.y * 0.65);
+
+        // Realistic Mare Tranquillitatis dark basaltic-grey albedo
+        vec3 baseRegolith = vec3(0.30, 0.295, 0.285) * vColorVar;
+        vec3 texAl = mix(texFar, texClose * 0.7 + texFar * 0.38, closeBlend);
+        vec3 albedo = baseRegolith * pow(texAl, vec3(1.7)) * 1.45;
+
+        // Subtle bright blast scour mark right beneath landing pad
+        float padDist = length(vWorldPos.xz);
+        float scour = exp(-padDist * padDist * 0.045) * 0.16;
+        albedo *= (1.0 + scour);
+
+        // Astronaut bootprints from front ladder footpad (0, 4.4) toward flag (3.2, 6.4)
+        if (uFootprintProgress > 0.01 && padDist < 12.0) {
+          for (int i = 0; i < 8; i++) {
+            float fi = float(i) / 7.0;
+            if (fi <= uFootprintProgress) {
+              vec2 fp = mix(vec2(0.15, 4.45), vec2(2.7, 6.2), fi);
+              fp.x += (mod(float(i), 2.0) - 0.5) * 0.28;
+              float d = length((vWorldPos.xz - fp) * vec2(1.4, 0.9));
+              if (d < 0.22) {
+                float depression = smoothstep(0.22, 0.05, d);
+                albedo *= (1.0 - depression * 0.42);
+              }
+            }
+          }
+        }
+
+        // Projected real-time shadow of the Lunar Module onto the ground along Sun ray!
+        float shadow = 1.0;
+        if (uLmShadowStrength > 0.01 && L.y > 0.04) {
+          float tHit = (uLmPos.y + 3.2 - vWorldPos.y) / L.y;
+          if (tHit > 0.0) {
+            vec3 hit = vWorldPos + L * tHit;
+            vec2 rel = hit.xz - uLmPos.xz;
+            // Octagonal body + ascent stage shadow silhouette
+            float bodyD = length(rel);
+            float soft = 0.28 + tHit * 0.012;
+            float bodyShad = smoothstep(2.45 - soft, 2.45 + soft, bodyD);
+            // Four splayed landing legs cast crisp diagonal shadows
+            float legShad = 1.0;
+            float d1 = abs(rel.x) * 0.9 + max(abs(rel.y) - 4.7, 0.0) * 3.0;
+            float d2 = abs(rel.y) * 0.9 + max(abs(rel.x) - 4.7, 0.0) * 3.0;
+            if (bodyD < 5.0) {
+              legShad = min(smoothstep(0.25, 0.65, d1), smoothstep(0.25, 0.65, d2));
+            }
+            float rawS = min(bodyShad, legShad);
+            shadow = mix(1.0, rawS, uLmShadowStrength * 0.93);
+          }
+        }
+
+        // Lommel-Seeliger / Oren-Nayar lunar surface lighting (ultra-sharp vacuum shadows)
+        float NoL = max(dot(Nf, L), 0.0);
+        float NoV = max(dot(Nf, V), 0.001);
+        float lommel = NoL / max(NoL + NoV * 0.72, 0.001);
+        float opposition = 1.0 + 0.32 * pow(max(dot(V, L), 0.0), 7.0);
+        // Micro-regolith glass-bead sparkle near opposition
+        float glint = pow(max(dot(Nf, normalize(V + L)), 0.0), 28.0) * closeBlend * 0.08;
+
+        // Dynamic DPS engine plume ground illumination
+        vec3 toP = uPlumePos - vWorldPos;
+        float distP = length(toP);
+        float pAtten = uPlumeIntensity / (1.0 + 0.028 * distP * distP);
+        vec3 plumeGlow = albedo * vec3(1.5, 1.15, 0.72) * pAtten;
+
+        // Subtle cool Earthshine into pitch-dark shadows
+        vec3 shadowFill = albedo * vec3(0.025, 0.032, 0.045);
+
+        vec3 col = albedo * vec3(2.5, 2.44, 2.34) * (lommel * opposition + glint) * shadow + shadowFill + plumeGlow;
+
+        // Distance horizon darkening slightly for curvature realism
+        float horizonFade = smoothstep(3500.0, 2200.0, distCam);
+        col *= mix(0.65, 1.0, horizonFade);
+
+        col = acesFilm(col);
+        col = pow(col, vec3(1.0 / 2.2));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    // --- F. STARFIELD & MILKY WAY SHADER ---
+    const STAR_VS = `
+      precision highp float;
+      attribute vec3 aPos;
+      attribute vec3 aColor;
+      attribute float aSize;
+      uniform mat4 uViewProj;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      void main() {
+        vColor = aColor;
+        vec4 p = uViewProj * vec4(aPos, 1.0);
+        gl_Position = p.xyww;
+        gl_PointSize = aSize * uPixelRatio;
+      }
+    `;
+
+    const STAR_FS = `
+      precision highp float;
+      varying vec3 vColor;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float r = length(c) * 2.0;
+        if (r > 1.0) discard;
+        float core = exp(-r * r * 5.2);
+        gl_FragColor = vec4(vColor * core, core);
+      }
+    `;
+
+    // --- G. VOLUMETRIC ROCKET EXHAUST PLUME SHADER ---
+    const PLUME_VS = `
+      precision highp float;
+      attribute vec3 aPos;
+      attribute vec2 aUV;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      varying vec2 vUV;
+      varying vec3 vLocal;
+      void main() {
+        vUV = aUV;
+        vLocal = aPos;
+        gl_Position = uViewProj * uModel * vec4(aPos, 1.0);
+      }
+    `;
+
+    const PLUME_FS = `
+      precision highp float;
+      varying vec2 vUV;
+      varying vec3 vLocal;
+      uniform float uTime;
+      uniform float uIntensity;
+      uniform vec3 uCoreColor;
+      uniform vec3 uOuterColor;
+      void main() {
+        // vUV.y = 0 at nozzle throat, 1 at plume tip
+        float y = vUV.y;
+        float radial = 1.0 - abs(sin(vUV.x * 3.14159265 * 2.0));
+        float flicker = 0.90 + 0.10 * sin(uTime * 55.0 + y * 18.0) * cos(uTime * 37.0 - y * 9.0);
+        float axialFade = smoothstep(1.0, 0.05, y) * smoothstep(0.0, 0.08, y);
+        // Shock diamond bands near nozzle
+        float diamond = 0.7 + 0.3 * sin(y * 28.0 - uTime * 42.0) * exp(-y * 3.0);
+        vec3 col = mix(uCoreColor, uOuterColor, smoothstep(0.08, 0.72, y));
+        float alpha = axialFade * (0.45 + 0.55 * pow(radial, 0.8)) * diamond * flicker * uIntensity;
+        gl_FragColor = vec4(col * alpha * 1.4, clamp(alpha, 0.0, 1.0));
+      }
+    `;
+
+    // --- H. PARTICLE SHADER (Lunar Regolith Dust Kickup & RCS Cold Gas) ---
+    const PARTICLE_VS = `
+      precision highp float;
+      attribute vec3 aPos;
+      attribute float aSize;
+      attribute float aAlpha;
+      attribute vec3 aColor;
+      uniform mat4 uViewProj;
+      uniform float uPixelRatio;
+      varying float vAlpha;
+      varying vec3 vColor;
+      void main() {
+        vAlpha = aAlpha;
+        vColor = aColor;
+        vec4 clip = uViewProj * vec4(aPos, 1.0);
+        gl_Position = clip;
+        gl_PointSize = clamp((aSize * 220.0 * uPixelRatio) / max(clip.w, 1.0), 1.5, 96.0);
+      }
+    `;
+
+    const PARTICLE_FS = `
+      precision highp float;
+      varying float vAlpha;
+      varying vec3 vColor;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float r = length(c) * 2.0;
+        if (r > 1.0) discard;
+        float soft = pow(1.0 - r, 1.85);
+        gl_FragColor = vec4(vColor, soft * vAlpha);
+      }
+    `;
+
+    // --- I. SUN CORONA BILLBOARD SHADER ---
+    const SUN_VS = `
+      precision highp float;
+      attribute vec2 aQuad;
+      uniform vec3 uSunPos;
+      uniform mat4 uView;
+      uniform mat4 uProj;
+      uniform float uScale;
+      varying vec2 vUV;
+      void main() {
+        vUV = aQuad;
+        vec3 right = vec3(uView[0][0], uView[1][0], uView[2][0]);
+        vec3 up    = vec3(uView[0][1], uView[1][1], uView[2][1]);
+        vec3 world = uSunPos + (right * aQuad.x + up * aQuad.y) * uScale;
+        gl_Position = uProj * uView * vec4(world, 1.0);
+      }
+    `;
+
+    const SUN_FS = `
+      precision highp float;
+      varying vec2 vUV;
+      void main() {
+        float r = length(vUV);
+        if (r > 1.0) discard;
+        float core = exp(-r * r * 60.0) * 3.0;
+        float glow = exp(-r * 5.2) * 0.95;
+        float anamorphic = exp(-abs(vUV.y) * 36.0) * exp(-abs(vUV.x) * 2.6) * 0.35;
+        float rays = exp(-abs(vUV.x) * 42.0) * exp(-abs(vUV.y) * 5.0) * 0.16;
+        vec3 col = vec3(1.0, 0.97, 0.90) * core +
+                   vec3(1.0, 0.85, 0.65) * glow +
+                   vec3(0.75, 0.88, 1.0) * (anamorphic + rays);
+        gl_FragColor = vec4(col, clamp(core + glow + anamorphic, 0.0, 1.0));
+      }
+    `;
+
+    // Compile all programs
+    const progPBR = createProgram(PBR_VS, PBR_FS);
+    const progEarth = createProgram(EARTH_VS, EARTH_FS);
+    const progAtmo = createProgram(EARTH_VS, ATMO_FS);
+    const progMoon = createProgram(PBR_VS, MOON_FS);
+    const progTerrain = createProgram(TERRAIN_VS, TERRAIN_FS);
+    const progStar = createProgram(STAR_VS, STAR_FS);
+    const progPlume = createProgram(PLUME_VS, PLUME_FS);
+    const progParticle = createProgram(PARTICLE_VS, PARTICLE_FS);
+    const progSun = createProgram(SUN_VS, SUN_FS);
+
+    // =========================================================================
+    // 4. PROCEDURAL HIGH-RES TEXTURE SYNTHESIS (Offline, Zero External CDNs)
+    // =========================================================================
+    function createTextureFromPixels(w, h, data, wrap = gl.REPEAT) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      if (extAniso) {
+        gl.texParameterf(gl.TEXTURE_2D, extAniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+      }
+      gl.generateMipmap(gl.TEXTURE_2D);
+      return tex;
+    }
+
+    function heightToNormalPixels(w, h, heightArr, strength = 2.0) {
+      const out = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) {
+        const ym = (y - 1 + h) % h;
+        const yp = (y + 1) % h;
+        for (let x = 0; x < w; x++) {
+          const xm = (x - 1 + w) % w;
+          const xp = (x + 1) % w;
+          const dx = (heightArr[y * w + xp] - heightArr[y * w + xm]) * strength;
+          const dy = (heightArr[yp * w + x] - heightArr[ym * w + x]) * strength;
+          const len = Math.hypot(-dx, -dy, 1.0);
+          const idx = (y * w + x) * 4;
+          out[idx]     = clamp(Math.round(((-dx / len) * 0.5 + 0.5) * 255), 0, 255);
+          out[idx + 1] = clamp(Math.round(((-dy / len) * 0.5 + 0.5) * 255), 0, 255);
+          out[idx + 2] = clamp(Math.round(((1.0 / len) * 0.5 + 0.5) * 255), 0, 255);
+          out[idx + 3] = 255;
+        }
+      }
+      return out;
+    }
+
+    // 4.1 Crinkled Gold Kapton Foil Texture + Faceted Normal Map (Apollo LM signature look!)
+    function buildKaptonTextures() {
+      const w = 256, h = 256;
+      const height = new Float32Array(w * h);
+      const albedo = new Uint8Array(w * h * 4);
+
+      // Generate cellular Voronoi crinkle facets
+      const N = 42;
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        pts.push([hash2(i * 3.1, 1.7), hash2(i * 7.3, 9.2), hash2(i * 5.9, 4.1)]);
+      }
+
+      for (let y = 0; y < h; y++) {
+        const v = y / h;
+        for (let x = 0; x < w; x++) {
+          const u = x / w;
+          let d1 = 99, d2 = 99, cid = 0;
+          for (let i = 0; i < N; i++) {
+            let dx = Math.abs(u - pts[i][0]);
+            let dy = Math.abs(v - pts[i][1]);
+            if (dx > 0.5) dx = 1 - dx;
+            if (dy > 0.5) dy = 1 - dy;
+            const d = Math.hypot(dx, dy);
+            if (d < d1) { d2 = d1; d1 = d; cid = i; }
+            else if (d < d2) { d2 = d; }
+          }
+          const edge = clamp((d2 - d1) * 14.0, 0, 1);
+          const crease = Math.pow(edge, 0.55);
+          const micro = fbm2(u * 26.0, v * 26.0, 3);
+          const facetTilt = (pts[cid][2] - 0.5) * 0.35;
+          height[y * w + x] = crease * 0.65 + micro * 0.35 + facetTilt;
+
+          const idx = (y * w + x) * 4;
+          const tint = 0.85 + 0.28 * pts[cid][2] + (micro - 0.5) * 0.14;
+          albedo[idx]     = clamp(Math.round(238 * tint), 0, 255);
+          albedo[idx + 1] = clamp(Math.round(176 * tint), 0, 255);
+          albedo[idx + 2] = clamp(Math.round(52 * tint), 0, 255);
+          albedo[idx + 3] = 255;
+        }
+      }
+      const normPx = heightToNormalPixels(w, h, height, 6.2);
+      return {
+        albedo: createTextureFromPixels(w, h, albedo),
+        normal: createTextureFromPixels(w, h, normPx)
+      };
+    }
+
+    // 4.2 Spacecraft Hull Paneling & Rivets Normal/Albedo Texture
+    function buildPanelTextures() {
+      const w = 256, h = 256;
+      const height = new Float32Array(w * h);
+      const albedo = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const seamX = (x % 64 < 2) || (x % 64 > 62);
+          const seamY = (y % 64 < 2) || (y % 64 > 62);
+          const panelId = Math.floor(x / 64) * 7 + Math.floor(y / 64) * 13;
+          const panelTone = 0.92 + 0.12 * hash2(panelId, 3.1);
+          const brushed = (noise2(x * 0.5, y * 0.08) - 0.5) * 0.06;
+          let hVal = 0.5 + brushed;
+          if (seamX || seamY) hVal -= 0.38;
+          // Rivets near seams
+          if ((x % 16 === 6 || x % 16 === 10) && (y % 64 === 6 || y % 64 === 58)) hVal += 0.25;
+          height[y * w + x] = hVal;
+
+          const idx = (y * w + x) * 4;
+          const c = clamp(Math.round((panelTone + brushed - (seamX || seamY ? 0.18 : 0)) * 225), 0, 255);
+          albedo[idx] = c;
+          albedo[idx + 1] = clamp(c + 3, 0, 255);
+          albedo[idx + 2] = clamp(c + 7, 0, 255);
+          albedo[idx + 3] = 255;
+        }
+      }
+      return {
+        albedo: createTextureFromPixels(w, h, albedo),
+        normal: createTextureFromPixels(w, h, heightToNormalPixels(w, h, height, 3.2))
+      };
+    }
+
+    // 4.3 Flat Neutral Normal Map (for smooth glass/flag/parts)
+    function buildFlatNormalTexture() {
+      const px = new Uint8Array([128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255]);
+      return createTextureFromPixels(2, 2, px);
+    }
+
+    // 4.4 US Flag Texture for the Lunar Surface EVA
+    function buildUSFlagTexture() {
+      const w = 256, h = 128;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      const stripeH = h / 13;
+      for (let i = 0; i < 13; i++) {
+        ctx.fillStyle = (i % 2 === 0) ? '#b22234' : '#eceef2';
+        ctx.fillRect(0, i * stripeH, w, Math.ceil(stripeH));
+      }
+      ctx.fillStyle = '#203668';
+      ctx.fillRect(0, 0, w * 0.42, stripeH * 7);
+      ctx.fillStyle = '#f8fafc';
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 6; col++) {
+          ctx.beginPath();
+          ctx.arc(8 + col * 17.5, 7 + row * 13, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const img = ctx.getImageData(0, 0, w, h);
+      return createTextureFromPixels(w, h, new Uint8Array(img.data.buffer), gl.CLAMP_TO_EDGE);
+    }
+
+    // 4.5 Procedural High-Res Earth Texture (Continents, Bathymetry, Polar Ice, Ocean Specular Alpha) + Clouds
+    function buildEarthTextures() {
+      const w = 512, h = 256;
+      const earthPx = new Uint8Array(w * h * 4);
+      const cloudPx = new Uint8Array(w * h * 4);
+
+      for (let y = 0; y < h; y++) {
+        const lat = (y / (h - 1) - 0.5) * Math.PI; // -pi/2 .. pi/2
+        const cosLat = Math.cos(lat);
+        const sinLat = Math.sin(lat);
+        const absLat = Math.abs(lat) / (Math.PI * 0.5);
+
+        for (let x = 0; x < w; x++) {
+          const lon = (x / w) * Math.PI * 2.0;
+          const sx = cosLat * Math.cos(lon);
+          const sy = sinLat;
+          const sz = cosLat * Math.sin(lon);
+
+          // Domain-warped 3D fBm for natural continents
+          const warp = fbm3(sx * 1.9 + 4.1, sy * 1.9 - 2.3, sz * 1.9 + 1.5, 3) * 0.75;
+          const cont = fbm3(sx * 2.1 + warp, sy * 2.1 - warp * 0.5, sz * 2.1 + warp, 5);
+          const detail = fbm3(sx * 9.0, sy * 9.0, sz * 9.0, 3);
+          const elev = cont + (detail - 0.5) * 0.14;
+
+          const idx = (y * w + x) * 4;
+          const polarIce = smoothstep(0.76, 0.89, absLat + (detail - 0.5) * 0.12);
+
+          let r, g, b, ocean = 0;
+          if (polarIce > 0.55) {
+            r = 232; g = 239; b = 246; ocean = 0.08;
+          } else if (elev < 0.515) {
+            // Deep ocean to shallow turquoise shelf
+            const shelf = smoothstep(0.42, 0.515, elev);
+            r = lerp(10, 26, shelf);
+            g = lerp(34, 96, shelf);
+            b = lerp(84, 152, shelf);
+            ocean = 1.0;
+          } else {
+            // Land biomes: tropical forest, temperate green, arid desert, alpine rock/snow
+            const hNorm = clamp((elev - 0.515) / 0.34, 0, 1);
+            const arid = smoothstep(0.12, 0.42, Math.abs(absLat - 0.26) < 0.2 ? 0.48 : 0.0) *
+                         smoothstep(0.38, 0.65, fbm3(sx * 3.5 + 9.0, sy * 3.5, sz * 3.5, 3));
+            const forestR = lerp(34, 62, detail), forestG = lerp(84, 114, detail), forestB = lerp(36, 48, detail);
+            const desertR = lerp(168, 204, detail), desertG = lerp(142, 168, detail), desertB = lerp(96, 118, detail);
+            r = lerp(forestR, desertR, arid);
+            g = lerp(forestG, desertG, arid);
+            b = lerp(forestB, desertB, arid);
+            if (hNorm > 0.58) {
+              const mtn = smoothstep(0.58, 0.88, hNorm);
+              r = lerp(r, 145, mtn); g = lerp(g, 138, mtn); b = lerp(b, 130, mtn);
+            }
+            if (hNorm > 0.84) {
+              const snow = smoothstep(0.84, 0.96, hNorm);
+              r = lerp(r, 236, snow); g = lerp(g, 240, snow); b = lerp(b, 245, snow);
+            }
+            ocean = 0.0;
+          }
+
+          earthPx[idx]     = clamp(Math.round(r), 0, 255);
+          earthPx[idx + 1] = clamp(Math.round(g), 0, 255);
+          earthPx[idx + 2] = clamp(Math.round(b), 0, 255);
+          earthPx[idx + 3] = Math.round(ocean * 255);
+
+          // Swirling trade-wind clouds
+          const sw = fbm3(sx * 3.2 - 3.0, sy * 3.8 + 1.2, sz * 3.2, 3);
+          const cl = fbm3(sx * 4.4 + sw * 1.4, sy * 5.6 - sw, sz * 4.4 + sw * 1.1, 4);
+          const cVal = clamp(Math.round(smoothstep(0.47, 0.74, cl) * 255), 0, 255);
+          cloudPx[idx] = cloudPx[idx + 1] = cloudPx[idx + 2] = cVal;
+          cloudPx[idx + 3] = 255;
+        }
+      }
+      return {
+        albedo: createTextureFromPixels(w, h, earthPx),
+        clouds: createTextureFromPixels(w, h, cloudPx)
+      };
+    }
+
+    // 4.6 Procedural High-Res Orbital Moon Texture (Maria + Highlands + Craters + Normal Map)
+    function buildMoonTextures() {
+      const w = 512, h = 256;
+      const height = new Float32Array(w * h);
+      const albedo = new Uint8Array(w * h * 4);
+
+      // Pre-generate 95 realistic craters on unit sphere
+      const craters = [];
+      for (let i = 0; i < 95; i++) {
+        const z = hash2(i * 1.37, 8.1) * 2 - 1;
+        const a = hash2(i * 4.19, 2.7) * Math.PI * 2;
+        const rxy = Math.sqrt(Math.max(0, 1 - z * z));
+        const rad = 0.03 + Math.pow(hash2(i * 9.3, 5.4), 2.8) * 0.24;
+        craters.push({ x: rxy * Math.cos(a), y: z, z: rxy * Math.sin(a), r: rad, ray: i < 10 });
+      }
+
+      for (let y = 0; y < h; y++) {
+        const lat = (y / (h - 1) - 0.5) * Math.PI;
+        const cosLat = Math.cos(lat), sinLat = Math.sin(lat);
+        for (let x = 0; x < w; x++) {
+          const lon = (x / w) * Math.PI * 2;
+          const sx = cosLat * Math.cos(lon);
+          const sy = sinLat;
+          const sz = cosLat * Math.sin(lon);
+
+          // Large dark lunar maria (Sea of Tranquility, Serenity, Procellarum)
+          const mariaField = fbm3(sx * 1.85 + 1.4, sy * 1.85 - 0.8, sz * 1.85 + 2.2, 4);
+          const isMaria = smoothstep(0.45, 0.62, mariaField);
+          const micro = fbm3(sx * 14.0, sy * 14.0, sz * 14.0, 4);
+
+          let hVal = 0.5 + (micro - 0.5) * 0.25 - isMaria * 0.12;
+          let tone = lerp(0.66, 0.34, isMaria) + (micro - 0.5) * 0.14;
+
+          for (let i = 0; i < craters.length; i++) {
+            const c = craters[i];
+            const dist = Math.hypot(sx - c.x, sy - c.y, sz - c.z);
+            if (dist < c.r * 1.55) {
+              const rn = dist / c.r;
+              if (rn < 1.0) {
+                // Bowl depression + small central peak for large craters
+                const bowl = -(1.0 - rn * rn) * (0.28 + c.r * 0.7);
+                const peak = c.r > 0.12 ? Math.exp(-rn * rn * 28.0) * 0.08 : 0;
+                hVal += bowl + peak;
+                tone -= (1.0 - rn) * 0.05;
+              } else {
+                // Raised crater rim
+                const rimT = (rn - 1.0) / 0.55;
+                const rim = Math.exp(-rimT * rimT * 4.5) * (0.11 + c.r * 0.28);
+                hVal += rim;
+                tone += rim * 0.45;
+              }
+            }
+            if (c.ray && dist < c.r * 3.4) {
+              const rayFade = Math.max(0, 1.0 - dist / (c.r * 3.4));
+              tone += rayFade * rayFade * 0.14 * (0.5 + 0.5 * micro);
+            }
+          }
+
+          height[y * w + x] = hVal;
+          const idx = (y * w + x) * 4;
+          const lum = clamp(tone, 0.14, 0.88);
+          albedo[idx]     = Math.round(lum * 246);
+          albedo[idx + 1] = Math.round(lum * 242);
+          albedo[idx + 2] = Math.round(lum * 234);
+          albedo[idx + 3] = 255;
+        }
+      }
+      return {
+        albedo: createTextureFromPixels(w, h, albedo),
+        normal: createTextureFromPixels(w, h, heightToNormalPixels(w, h, height, 4.4))
+      };
+    }
+
+    // 4.7 Seamless Lunar Regolith Micro-Detail Texture (for 3D Mare Tranquillitatis Terrain)
+    function buildRegolithTextures() {
+      const w = 256, h = 256;
+      const height = new Float32Array(w * h);
+      const albedo = new Uint8Array(w * h * 4);
+
+      const microCraters = [];
+      for (let i = 0; i < 45; i++) {
+        microCraters.push([hash2(i * 2.1, 6.4), hash2(i * 5.7, 3.2), 0.02 + hash2(i * 8.1, 1.9) * 0.075]);
+      }
+
+      for (let y = 0; y < h; y++) {
+        const v = y / h;
+        for (let x = 0; x < w; x++) {
+          const u = x / w;
+          // Periodic tileable grain using sin/cos wrapped domain
+          const gx = Math.cos(u * Math.PI * 2) * 1.4, gy = Math.sin(u * Math.PI * 2) * 1.4;
+          const gz = Math.cos(v * Math.PI * 2) * 1.4, gw = Math.sin(v * Math.PI * 2) * 1.4;
+          const grain = fbm3(gx * 3.5 + gz, gy * 3.5 + gw, gx - gw, 4);
+          const grit = (hash2(x, y) - 0.5) * 0.14;
+          let hVal = 0.5 + (grain - 0.5) * 0.45 + grit;
+
+          for (let i = 0; i < microCraters.length; i++) {
+            const mc = microCraters[i];
+            let dx = Math.abs(u - mc[0]); if (dx > 0.5) dx = 1 - dx;
+            let dy = Math.abs(v - mc[1]); if (dy > 0.5) dy = 1 - dy;
+            const d = Math.hypot(dx, dy) / mc[2];
+            if (d < 1.35) {
+              if (d < 1.0) hVal -= (1 - d * d) * 0.32;
+              else hVal += Math.exp(-Math.pow((d - 1.0) * 5.0, 2)) * 0.14;
+            }
+          }
+          height[y * w + x] = hVal;
+          const idx = (y * w + x) * 4;
+          const c = clamp(Math.round((0.52 + (grain - 0.5) * 0.36 + grit * 0.7) * 255), 35, 225);
+          albedo[idx] = c;
+          albedo[idx + 1] = clamp(c - 2, 0, 255);
+          albedo[idx + 2] = clamp(c - 6, 0, 255);
+          albedo[idx + 3] = 255;
+        }
+      }
+      return {
+        albedo: createTextureFromPixels(w, h, albedo),
+        normal: createTextureFromPixels(w, h, heightToNormalPixels(w, h, height, 4.5))
+      };
+    }
+
+    const TEX = {
+      kapton: buildKaptonTextures(),
+      panel: buildPanelTextures(),
+      flatNormal: buildFlatNormalTexture(),
+      flag: buildUSFlagTexture(),
+      earth: buildEarthTextures(),
+      moon: buildMoonTextures(),
+      regolith: buildRegolithTextures()
+    };
+
+    // =========================================================================
+    // 5. PROCEDURAL 3D MESH BUILDER (Positions, Normals, UVs, Tangents, Indices)
+    // =========================================================================
+    function uploadMesh(pos, norm, uv, tan, idx) {
+      const mesh = {
+        vboPos: gl.createBuffer(),
+        vboNorm: gl.createBuffer(),
+        vboUV: gl.createBuffer(),
+        vboTan: gl.createBuffer(),
+        ibo: gl.createBuffer(),
+        count: idx.length,
+        indexType: (idx.length > 65535 || pos.length / 3 > 65535) && extUint ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
+      };
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboPos);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboNorm);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboUV);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uv), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboTan);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tan), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+      gl.bufferData(
+        gl.ELEMENT_ARRAY_BUFFER,
+        mesh.indexType === gl.UNSIGNED_INT ? new Uint32Array(idx) : new Uint16Array(idx),
+        gl.STATIC_DRAW
+      );
+      return mesh;
+    }
+
+    function createSphere(radius, latSeg = 48, lonSeg = 64) {
+      const pos = [], norm = [], uv = [], tan = [], idx = [];
+      for (let y = 0; y <= latSeg; y++) {
+        const v = y / latSeg;
+        const phi = v * Math.PI;
+        const sinP = Math.sin(phi), cosP = Math.cos(phi);
+        for (let x = 0; x <= lonSeg; x++) {
+          const u = x / lonSeg;
+          const theta = u * Math.PI * 2;
+          const sinT = Math.sin(theta), cosT = Math.cos(theta);
+          const nx = sinP * cosT, ny = cosP, nz = sinP * sinT;
+          pos.push(nx * radius, ny * radius, nz * radius);
+          norm.push(nx, ny, nz);
+          uv.push(u, v);
+          tan.push(-sinT, 0, cosT);
+        }
+      }
+      for (let y = 0; y < latSeg; y++) {
+        for (let x = 0; x < lonSeg; x++) {
+          const a = y * (lonSeg + 1) + x;
+          const b = a + lonSeg + 1;
+          idx.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+      return uploadMesh(pos, norm, uv, tan, idx);
+    }
+
+    // General tapered cylinder / frustum / octagon / cone (with optional caps)
+    function createCylinder(rBottom, rTop, height, segs = 24, caps = true, flatSides = false) {
+      const pos = [], norm = [], uv = [], tan = [], idx = [];
+      const halfH = height * 0.5;
+      const slopeY = (rBottom - rTop) / Math.max(height, 0.001);
+
+      if (flatSides) {
+        // Sharp faceted sides (perfect for octagonal Descent Stage & Ascent Stage!)
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2;
+          const a1 = ((i + 1) / segs) * Math.PI * 2;
+          const am = (a0 + a1) * 0.5;
+          const nx = Math.cos(am), nz = Math.sin(am);
+          const nLen = Math.hypot(nx, slopeY, nz);
+          const n = [nx / nLen, slopeY / nLen, nz / nLen];
+          const t = [-Math.sin(am), 0, Math.cos(am)];
+
+          const base = pos.length / 3;
+          const c0 = Math.cos(a0), s0 = Math.sin(a0);
+          const c1 = Math.cos(a1), s1 = Math.sin(a1);
+          pos.push(c0 * rBottom, -halfH, s0 * rBottom);
+          pos.push(c1 * rBottom, -halfH, s1 * rBottom);
+          pos.push(c1 * rTop,     halfH, s1 * rTop);
+          pos.push(c0 * rTop,     halfH, s0 * rTop);
+          for (let k = 0; k < 4; k++) {
+            norm.push(n[0], n[1], n[2]);
+            tan.push(t[0], t[1], t[2]);
+          }
+          uv.push(i / segs, 0, (i + 1) / segs, 0, (i + 1) / segs, 1, i / segs, 1);
+          idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+        }
+      } else {
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const a = u * Math.PI * 2;
+          const c = Math.cos(a), s = Math.sin(a);
+          const nLen = Math.hypot(c, slopeY, s);
+          const nx = c / nLen, ny = slopeY / nLen, nz = s / nLen;
+          pos.push(c * rBottom, -halfH, s * rBottom);
+          norm.push(nx, ny, nz);
+          uv.push(u, 0);
+          tan.push(-s, 0, c);
+
+          pos.push(c * rTop, halfH, s * rTop);
+          norm.push(nx, ny, nz);
+          uv.push(u, 1);
+          tan.push(-s, 0, c);
+        }
+        for (let i = 0; i < segs; i++) {
+          const k = i * 2;
+          idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        }
+      }
+
+      if (caps) {
+        // Top cap
+        if (rTop > 0.001) {
+          const centerIdx = pos.length / 3;
+          pos.push(0, halfH, 0); norm.push(0, 1, 0); uv.push(0.5, 0.5); tan.push(1, 0, 0);
+          for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            pos.push(Math.cos(a) * rTop, halfH, Math.sin(a) * rTop);
+            norm.push(0, 1, 0);
+            uv.push(Math.cos(a) * 0.5 + 0.5, Math.sin(a) * 0.5 + 0.5);
+            tan.push(1, 0, 0);
+          }
+          for (let i = 0; i < segs; i++) {
+            idx.push(centerIdx, centerIdx + 2 + i, centerIdx + 1 + i);
+          }
+        }
+        // Bottom cap
+        if (rBottom > 0.001) {
+          const centerIdx = pos.length / 3;
+          pos.push(0, -halfH, 0); norm.push(0, -1, 0); uv.push(0.5, 0.5); tan.push(1, 0, 0);
+          for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            pos.push(Math.cos(a) * rBottom, -halfH, Math.sin(a) * rBottom);
+            norm.push(0, -1, 0);
+            uv.push(Math.cos(a) * 0.5 + 0.5, Math.sin(a) * 0.5 + 0.5);
+            tan.push(1, 0, 0);
+          }
+          for (let i = 0; i < segs; i++) {
+            idx.push(centerIdx, centerIdx + 1 + i, centerIdx + 2 + i);
+          }
+        }
+      }
+      return uploadMesh(pos, norm, uv, tan, idx);
+    }
+
+    function createBox(w, h, d) {
+      const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+      const faces = [
+        { n: [0,0,1],  t: [1,0,0],  v: [[-hw,-hh,hd],[hw,-hh,hd],[hw,hh,hd],[-hw,hh,hd]] },
+        { n: [0,0,-1], t: [-1,0,0], v: [[hw,-hh,-hd],[-hw,-hh,-hd],[-hw,hh,-hd],[hw,hh,-hd]] },
+        { n: [1,0,0],  t: [0,0,-1], v: [[hw,-hh,hd],[hw,-hh,-hd],[hw,hh,-hd],[hw,hh,hd]] },
+        { n: [-1,0,0], t: [0,0,1],  v: [[-hw,-hh,-hd],[-hw,-hh,hd],[-hw,hh,hd],[-hw,hh,-hd]] },
+        { n: [0,1,0],  t: [1,0,0],  v: [[-hw,hh,hd],[hw,hh,hd],[hw,hh,-hd],[-hw,hh,-hd]] },
+        { n: [0,-1,0], t: [1,0,0],  v: [[-hw,-hh,-hd],[hw,-hh,-hd],[hw,-hh,hd],[-hw,-hh,hd]] }
+      ];
+      const pos = [], norm = [], uv = [], tan = [], idx = [];
+      for (let f = 0; f < 6; f++) {
+        const base = f * 4;
+        const fc = faces[f];
+        for (let k = 0; k < 4; k++) {
+          pos.push(fc.v[k][0], fc.v[k][1], fc.v[k][2]);
+          norm.push(fc.n[0], fc.n[1], fc.n[2]);
+          tan.push(fc.t[0], fc.t[1], fc.t[2]);
+        }
+        uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      return uploadMesh(pos, norm, uv, tan, idx);
+    }
+
+    // Parabolic dish antenna
+    function createDish(radius, depth, segs = 20) {
+      const pos = [], norm = [], uv = [], tan = [], idx = [];
+      const rings = 6;
+      for (let r = 0; r <= rings; r++) {
+        const t = r / rings;
+        const rad = t * radius;
+        const y = t * t * depth;
+        const slope = 2 * t * depth / Math.max(radius, 0.01);
+        for (let s = 0; s <= segs; s++) {
+          const u = s / segs;
+          const a = u * Math.PI * 2;
+          const c = Math.cos(a), sn = Math.sin(a);
+          pos.push(c * rad, y, sn * rad);
+          const n = V3.norm([-c * slope, 1, -sn * slope]);
+          norm.push(n[0], n[1], n[2]);
+          uv.push(u, t);
+          tan.push(-sn, 0, c);
+        }
+      }
+      for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = r * (segs + 1) + s;
+          const b = a + segs + 1;
+          idx.push(a, b, a + 1, a + 1, b, b + 1);
+          // Back face for thin dish
+          idx.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+      return uploadMesh(pos, norm, uv, tan, idx);
+    }
+
+    // Realistic wavy US flag cloth mesh (static ripples in vacuum, double-sided)
+    function createFlagMesh(w, h) {
+      const nx = 14, ny = 8;
+      const pos = [], norm = [], uv = [], tan = [], idx = [];
+      for (let j = 0; j <= ny; j++) {
+        const v = j / ny;
+        for (let i = 0; i <= nx; i++) {
+          const u = i / nx;
+          const z = Math.sin(u * 9.5 + v * 2.2) * 0.055 * u + Math.cos(u * 16.0 - v * 4.0) * 0.018 * u;
+          pos.push(u * w, (1 - v) * h, z);
+          const dzdu = Math.cos(u * 9.5 + v * 2.2) * 0.45 * u;
+          const n = V3.norm([-dzdu, 0, 1]);
+          norm.push(n[0], n[1], n[2]);
+          uv.push(u, v);
+          tan.push(1, 0, 0);
+        }
+      }
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const a = j * (nx + 1) + i;
+          const b = a + nx + 1;
+          idx.push(a, b, a + 1, a + 1, b, b + 1);
+          idx.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+      return uploadMesh(pos, norm, uv, tan, idx);
+    }
+
+    // Angular lunar boulder rock mesh
+    function createBoulderMesh(seed) {
+      const latSeg = 10, lonSeg = 14;
+      const pos = [], norm = [], uv = [], tan = [], idx = [];
+      for (let y = 0; y <= latSeg; y++) {
+        const v = y / latSeg;
+        const phi = v * Math.PI;
+        const sinP = Math.sin(phi), cosP = Math.cos(phi);
+        for (let x = 0; x <= lonSeg; x++) {
+          const u = x / lonSeg;
+          const theta = u * Math.PI * 2;
+          const nx = sinP * Math.cos(theta), ny = cosP, nz = sinP * Math.sin(theta);
+          const disp = 0.65 + 0.55 * fbm3(nx * 2.1 + seed, ny * 2.1 - seed, nz * 2.1 + seed * 0.5, 3);
+          const squash = ny < 0 ? 0.55 : 0.85;
+          pos.push(nx * disp, ny * disp * squash, nz * disp);
+          norm.push(nx, ny, nz);
+          uv.push(u, v);
+          tan.push(-Math.sin(theta), 0, Math.cos(theta));
+        }
+      }
+      for (let y = 0; y < latSeg; y++) {
+        for (let x = 0; x < lonSeg; x++) {
+          const a = y * (lonSeg + 1) + x;
+          const b = a + lonSeg + 1;
+          idx.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+      return uploadMesh(pos, norm, uv, tan, idx);
+    }
+
+    // Engine Exhaust Plume Cone Mesh (UV.y = 0 at nozzle -> 1 at tail)
+    function createPlumeMesh() {
+      const segs = 24, rings = 12;
+      const pos = [], uv = [], idx = [];
+      for (let r = 0; r <= rings; r++) {
+        const v = r / rings;
+        // Vacuum plume expands in a soft bell profile
+        const rad = 0.45 + Math.pow(v, 0.72) * 2.6;
+        const y = -v * 9.5;
+        for (let s = 0; s <= segs; s++) {
+          const u = s / segs;
+          const a = u * Math.PI * 2;
+          pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
+          uv.push(u, v);
+        }
+      }
+      for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = r * (segs + 1) + s;
+          const b = a + segs + 1;
+          idx.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+      const vboPos = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPos);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+      const vboUV = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboUV);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uv), gl.STATIC_DRAW);
+      const ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+      return { vboPos, vboUV, ibo, count: idx.length };
+    }
+
+    // =========================================================================
+    // 6. SEA OF TRANQUILITY 3D LUNAR TERRAIN (High-Res Radial Grid + Craters + Boulders)
+    // =========================================================================
+    const SURFACE_CRATERS = [
+      // Historical West Crater (large rocky crater east of Tranquility Base that Armstrong flew over!)
+      { x: 165, z: -22, r: 62, d: 12.5 },
+      // Little West Crater (just ~50 m east of landing pad)
+      { x: 54,  z: 14,  r: 17, d: 3.1 },
+      // Surrounding Mare Tranquillitatis craters
+      { x: -38, z: -26, r: 14, d: 2.3 },
+      { x: -18, z: 32,  r: 9.5, d: 1.5 },
+      { x: 26,  z: -34, r: 11, d: 1.8 },
+      { x: -88, z: 62,  r: 36, d: 6.8 },
+      { x: 92,  z: 96,  r: 42, d: 7.5 },
+      { x: -155,z: -120,r: 58, d: 11.0 },
+      { x: 280, z: -135,r: 88, d: 16.0 },
+      { x: -320,z: 195, r: 105,d: 18.0 },
+      { x: 420, z: 220, r: 135,d: 22.0 },
+      { x: -550,z: -420,r: 190,d: 32.0 },
+      { x: 640, z: -380,r: 220,d: 36.0 },
+      { x: 18,  z: 24,  r: 5.2, d: 0.72 },
+      { x: -24, z: -9,  r: 4.8, d: 0.65 },
+      { x: 15,  z: -19, r: 3.8, d: 0.48 }
+    ];
+
+    function getTerrainHeight(x, z) {
+      const dist = Math.hypot(x, z);
+      // Keep central Tranquility Base landing pad (r < 12m) gently flat around y = 0 for exact footpad seating
+      const padMask = smoothstep(8.5, 22.0, dist);
+
+      // Gentle mare undulation
+      const undul = (fbm2(x * 0.0028 + 11.2, z * 0.0028 - 7.4, 4) - 0.5) * 26.0 +
+                    (fbm2(x * 0.018 - 3.1, z * 0.018 + 5.7, 3) - 0.5) * 2.4;
+
+      let h = undul * padMask;
+
+      // Craters with realistic bowls and raised ejecta rims
+      for (let i = 0; i < SURFACE_CRATERS.length; i++) {
+        const c = SURFACE_CRATERS[i];
+        const d = Math.hypot(x - c.x, z - c.z);
+        if (d < c.r * 1.65) {
+          const rn = d / c.r;
+          if (rn < 1.0) {
+            h -= (1.0 - rn * rn) * c.d * padMask;
+          } else {
+            const rt = (rn - 1.0) / 0.65;
+            h += Math.exp(-rt * rt * 5.0) * c.d * 0.28 * padMask;
+          }
+        }
+      }
+
+      // Subtle distant horizon mountains & lunar curvature drop-off (R_moon scaled smoothly for vista)
+      const rimHills = smoothstep(420, 1400, dist) * (fbm2(x * 0.0012 + 3.0, z * 0.0012, 3) * 85.0);
+      const curvature = -(dist * dist) / 145000.0;
+      return h + rimHills + curvature;
+    }
+
+    function buildLunarTerrainMesh() {
+      // Polar-radial grid: ultra-dense near (0,0), sweeping out to 3400 m horizon
+      const rings = 96;
+      const sectors = 112;
+      const pos = [], norm = [], uv = [], colorVar = [], idx = [];
+
+      const ringRadii = [];
+      for (let r = 0; r <= rings; r++) {
+        const t = r / rings;
+        // Smooth nonlinear spacing: 0.4 m near center, up to 3400 m at outer horizon
+        ringRadii.push(3400.0 * Math.pow(t, 3.05) + t * 14.0);
+      }
+
+      for (let r = 0; r <= rings; r++) {
+        const rad = ringRadii[r];
+        for (let s = 0; s <= sectors; s++) {
+          const a = (s / sectors) * Math.PI * 2;
+          const x = Math.cos(a) * rad;
+          const z = Math.sin(a) * rad;
+          const y = getTerrainHeight(x, z);
+
+          // Finite-difference analytical normal
+          const eps = Math.max(0.35, rad * 0.008);
+          const hx = getTerrainHeight(x + eps, z) - getTerrainHeight(x - eps, z);
+          const hz = getTerrainHeight(x, z + eps) - getTerrainHeight(x, z - eps);
+          const n = V3.norm([-hx / (2 * eps), 1.0, -hz / (2 * eps)]);
+
+          pos.push(x, y, z);
+          norm.push(n[0], n[1], n[2]);
+          uv.push(x * 0.05, z * 0.05);
+          // Slight albedo variation across ejecta & basaltic soil
+          const cv = 0.88 + 0.24 * fbm2(x * 0.012 + 4.0, z * 0.012 - 2.0, 3);
+          colorVar.push(cv);
+        }
+      }
+
+      for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < sectors; s++) {
+          const a = r * (sectors + 1) + s;
+          const b = a + sectors + 1;
+          idx.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+
+      const vboPos = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPos);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+
+      const vboNorm = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboNorm);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+
+      const vboUV = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboUV);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uv), gl.STATIC_DRAW);
+
+      const vboCol = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCol);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(colorVar), gl.STATIC_DRAW);
+
+      const ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      const useUint = (pos.length / 3 > 65535) && extUint;
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, useUint ? new Uint32Array(idx) : new Uint16Array(idx), gl.STATIC_DRAW);
+
+      return {
+        vboPos, vboNorm, vboUV, vboCol, ibo,
+        count: idx.length,
+        indexType: useUint ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
+      };
+    }
+
+    // Scattered Lunar Boulders around Sea of Tranquility (avoiding exact footpads & astronaut path)
+    function generateBoulders() {
+      const list = [];
+      for (let i = 0; i < 90; i++) {
+        const ang = hash2(i * 3.7, 1.9) * Math.PI * 2;
+        // Cluster some rocks realistically around West Crater rim & near landing zone
+        let x, z, sc;
+        if (i < 24) {
+          const r = 10.5 + hash2(i * 6.3, 4.1) * 42;
+          x = Math.cos(ang) * r;
+          z = Math.sin(ang) * r;
+          sc = 0.22 + Math.pow(hash2(i * 2.9, 8.7), 2.1) * 1.15;
+        } else if (i < 55) {
+          // West Crater boulder field (historic!)
+          const wr = 52 + hash2(i * 5.1, 2.3) * 38;
+          x = 165 + Math.cos(ang) * wr;
+          z = -22 + Math.sin(ang) * wr;
+          sc = 0.8 + Math.pow(hash2(i * 4.4, 7.1), 1.6) * 2.8;
+        } else {
+          const r = 45 + hash2(i * 8.9, 3.3) * 220;
+          x = Math.cos(ang) * r;
+          z = Math.sin(ang) * r;
+          sc = 0.5 + Math.pow(hash2(i * 1.7, 9.5), 1.8) * 2.4;
+        }
+        // Keep astronaut walking path clear
+        if (Math.hypot(x - 1.5, z - 5.5) < 4.5) continue;
+        const y = getTerrainHeight(x, z) + sc * 0.25;
+        list.push({
+          pos: [x, y, z],
+          rot: [hash2(i, 1) * 6, hash2(i, 2) * 6, hash2(i, 3) * 6],
+          scale: [sc * (0.85 + hash2(i, 4) * 0.4), sc * (0.65 + hash2(i, 5) * 0.35), sc * (0.85 + hash2(i, 6) * 0.4)],
+          variant: i % 3
+        });
+      }
+      return list;
+    }
+
+    // =========================================================================
+    // 7. STARFIELD & SUN CORONA BUFFERS
+    // =========================================================================
+    function buildStarfield() {
+      const count = 3600;
+      const pos = new Float32Array(count * 3);
+      const col = new Float32Array(count * 3);
+      const size = new Float32Array(count);
+
+      // Realistic spectral star tints (O/B blue, A white, G yellow, K/M orange)
+      const palette = [
+        [0.68, 0.82, 1.00],
+        [0.88, 0.93, 1.00],
+        [1.00, 0.98, 0.94],
+        [1.00, 0.90, 0.74],
+        [1.00, 0.74, 0.54]
+      ];
+
+      for (let i = 0; i < count; i++) {
+        let x, y, z;
+        const isMilkyWay = i < 1100;
+        if (isMilkyWay) {
+          // Concentrated galactic plane tilted 38 degrees
+          const a = hash2(i * 1.13, 3.71) * Math.PI * 2;
+          const spread = (hash2(i * 4.31, 9.17) + hash2(i * 2.11, 5.19) - 1.0) * 0.26;
+          const cx = Math.cos(a) * Math.cos(spread);
+          const cy = Math.sin(spread);
+          const cz = Math.sin(a) * Math.cos(spread);
+          const tilt = 0.68;
+          x = cx;
+          y = cy * Math.cos(tilt) - cz * Math.sin(tilt);
+          z = cy * Math.sin(tilt) + cz * Math.cos(tilt);
+        } else {
+          const u = hash2(i * 3.17, 7.13) * 2 - 1;
+          const theta = hash2(i * 5.91, 2.33) * Math.PI * 2;
+          const r = Math.sqrt(Math.max(0, 1 - u * u));
+          x = r * Math.cos(theta);
+          y = u;
+          z = r * Math.sin(theta);
+        }
+        pos[i * 3] = x * 4500;
+        pos[i * 3 + 1] = y * 4500;
+        pos[i * 3 + 2] = z * 4500;
+
+        const p = palette[Math.floor(hash2(i * 7.3, 1.1) * palette.length)];
+        const mag = isMilkyWay
+          ? 0.16 + Math.pow(hash2(i * 2.7, 4.9), 3.0) * 0.55
+          : 0.22 + Math.pow(hash2(i * 6.1, 8.3), 3.6) * 1.15;
+        col[i * 3]     = p[0] * mag;
+        col[i * 3 + 1] = p[1] * mag;
+        col[i * 3 + 2] = p[2] * mag;
+        size[i] = isMilkyWay ? (1.0 + mag * 1.6) : (1.1 + Math.pow(mag, 0.85) * 2.3);
+      }
+
+      const vboPos = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPos);
+      gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+      const vboCol = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCol);
+      gl.bufferData(gl.ARRAY_BUFFER, col, gl.STATIC_DRAW);
+      const vboSize = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboSize);
+      gl.bufferData(gl.ARRAY_BUFFER, size, gl.STATIC_DRAW);
+      return { vboPos, vboCol, vboSize, count };
+    }
+
+    function buildSunQuad() {
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      return vbo;
+    }
+
+    // =========================================================================
+    // 8. SHARED GEOMETRY LIBRARY & SPACECRAFT PARTS
+    // =========================================================================
+    const MESH = {
+      sphereHi: createSphere(1.0, 48, 64),
+      sphereMed: createSphere(1.0, 20, 28),
+      sphereLow: createSphere(1.0, 12, 16),
+      cyl24: createCylinder(1.0, 1.0, 1.0, 24, true, false),
+      cyl12: createCylinder(1.0, 1.0, 1.0, 12, true, false),
+      octagon: createCylinder(1.0, 1.0, 1.0, 8, true, true),
+      coneCM: createCylinder(1.95, 0.36, 3.2, 32, true, false), // Apollo Command Module capsule
+      nozzleBell: createCylinder(0.85, 0.22, 1.45, 24, false, false), // Engine bell
+      footpad: createCylinder(0.48, 0.36, 0.14, 16, true, false),
+      box: createBox(1.0, 1.0, 1.0),
+      dish: createDish(1.0, 0.32, 20),
+      flag: createFlagMesh(1.45, 0.88),
+      boulders: [createBoulderMesh(1.7), createBoulderMesh(5.3), createBoulderMesh(11.9)],
+      terrain: buildLunarTerrainMesh(),
+      plume: createPlumeMesh(),
+      stars: buildStarfield(),
+      sunQuad: buildSunQuad()
+    };
+
+    const BOULDERS = generateBoulders();
+
+    // =========================================================================
+    // 9. PARTICLE SYSTEM (Lunar Regolith Dust Kickup & RCS Cold Gas Thrusters)
+    // =========================================================================
+    const MAX_PARTICLES = 480;
+    const particles = [];
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      particles.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, size: 1, r: 1, g: 1, b: 1, gravity: 0 });
+    }
+    let particleCursor = 0;
+
+    function spawnParticle(x, y, z, vx, vy, vz, maxLife, size, r, g, b, gravity = 0) {
+      const p = particles[particleCursor];
+      particleCursor = (particleCursor + 1) % MAX_PARTICLES;
+      p.active = true;
+      p.x = x; p.y = y; p.z = z;
+      p.vx = vx; p.vy = vy; p.vz = vz;
+      p.life = 0; p.maxLife = maxLife;
+      p.size = size;
+      p.r = r; p.g = g; p.b = b;
+      p.gravity = gravity;
+    }
+
+    const pBufPos = new Float32Array(MAX_PARTICLES * 3);
+    const pBufSize = new Float32Array(MAX_PARTICLES);
+    const pBufAlpha = new Float32Array(MAX_PARTICLES);
+    const pBufCol = new Float32Array(MAX_PARTICLES * 3);
+
+    const vboPPos = gl.createBuffer();
+    const vboPSize = gl.createBuffer();
+    const vboPAlpha = gl.createBuffer();
+    const vboPCol = gl.createBuffer();
+
+    function updateAndDrawParticles(dt, viewProj, pixelRatio) {
+      let activeCount = 0;
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        const p = particles[i];
+        if (!p.active) continue;
+        p.life += dt;
+        if (p.life >= p.maxLife) {
+          p.active = false;
+          continue;
+        }
+        p.vy -= p.gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        const k = p.life / p.maxLife;
+        const fade = Math.sin(k * Math.PI) * (1.0 - k * 0.45);
+        pBufPos[activeCount * 3]     = p.x;
+        pBufPos[activeCount * 3 + 1] = p.y;
+        pBufPos[activeCount * 3 + 2] = p.z;
+        pBufSize[activeCount]        = p.size * (0.65 + k * 1.45);
+        pBufAlpha[activeCount]       = clamp(fade * 0.62, 0, 1);
+        pBufCol[activeCount * 3]     = p.r;
+        pBufCol[activeCount * 3 + 1] = p.g;
+        pBufCol[activeCount * 3 + 2] = p.b;
+        activeCount++;
+      }
+      if (activeCount === 0) return;
+
+      useProg(progParticle);
+      gl.uniformMatrix4fv(progParticle.u.uViewProj, false, viewProj);
+      gl.uniform1f(progParticle.u.uPixelRatio, pixelRatio);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPPos);
+      gl.bufferData(gl.ARRAY_BUFFER, pBufPos.subarray(0, activeCount * 3), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(progParticle.a.aPos);
+      gl.vertexAttribPointer(progParticle.a.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPSize);
+      gl.bufferData(gl.ARRAY_BUFFER, pBufSize.subarray(0, activeCount), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(progParticle.a.aSize);
+      gl.vertexAttribPointer(progParticle.a.aSize, 1, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPAlpha);
+      gl.bufferData(gl.ARRAY_BUFFER, pBufAlpha.subarray(0, activeCount), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(progParticle.a.aAlpha);
+      gl.vertexAttribPointer(progParticle.a.aAlpha, 1, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPCol);
+      gl.bufferData(gl.ARRAY_BUFFER, pBufCol.subarray(0, activeCount * 3), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(progParticle.a.aColor);
+      gl.vertexAttribPointer(progParticle.a.aColor, 3, gl.FLOAT, false, 0, 0);
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.drawArrays(gl.POINTS, 0, activeCount);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    // =========================================================================
+    // 10. RENDERING HELPERS & MATERIALS
+    // =========================================================================
+    const MAT = {
+      kaptonGold: { color: [0.95, 0.72, 0.24], metal: 0.90, rough: 0.30, uvScale: 2.2, normStr: 1.55, albedoTex: TEX.kapton.albedo, normTex: TEX.kapton.normal },
+      kaptonAmber:{ color: [0.82, 0.44, 0.14], metal: 0.85, rough: 0.38, uvScale: 2.6, normStr: 1.45, albedoTex: TEX.kapton.albedo, normTex: TEX.kapton.normal },
+      blackThermal:{ color: [0.06, 0.065, 0.075], metal: 0.25, rough: 0.65, uvScale: 2.0, normStr: 0.9, albedoTex: null, normTex: TEX.kapton.normal },
+      silverHull: { color: [0.80, 0.83, 0.87], metal: 0.88, rough: 0.26, uvScale: 2.2, normStr: 0.75, albedoTex: TEX.panel.albedo, normTex: TEX.panel.normal },
+      ascentGrey: { color: [0.56, 0.58, 0.61], metal: 0.52, rough: 0.48, uvScale: 2.4, normStr: 0.85, albedoTex: TEX.panel.albedo, normTex: TEX.panel.normal },
+      darkMetal:  { color: [0.16, 0.17, 0.19], metal: 0.82, rough: 0.38, uvScale: 1.5, normStr: 0.5, albedoTex: null, normTex: TEX.panel.normal },
+      nozzleAlloy:{ color: [0.14, 0.14, 0.16], metal: 0.86, rough: 0.36, uvScale: 2.0, normStr: 0.5, albedoTex: null, normTex: TEX.panel.normal },
+      windowGlow: { color: [0.04, 0.08, 0.11], metal: 0.10, rough: 0.08, uvScale: 1.0, normStr: 0.0, emissive: [0.22, 0.52, 0.62], albedoTex: null, normTex: TEX.flatNormal },
+      whiteSuit:  { color: [0.88, 0.89, 0.90], metal: 0.05, rough: 0.72, uvScale: 2.0, normStr: 0.45, albedoTex: null, normTex: TEX.kapton.normal },
+      goldVisor:  { color: [0.96, 0.70, 0.22], metal: 0.96, rough: 0.09, uvScale: 1.0, normStr: 0.0, albedoTex: null, normTex: TEX.flatNormal },
+      usFlag:     { color: [0.95, 0.95, 0.95], metal: 0.02, rough: 0.82, uvScale: 1.0, normStr: 0.0, albedoTex: TEX.flag, normTex: TEX.flatNormal },
+      boulder:    { color: [0.34, 0.33, 0.32], metal: 0.0, rough: 0.94, uvScale: 2.5, normStr: 1.4, albedoTex: TEX.regolith.albedo, normTex: TEX.regolith.normal }
+    };
+
+    const sceneLight = {
+      sunDir: V3.norm([0.85, 0.25, 0.45]),
+      sunColor: [3.2, 3.12, 2.98],
+      bounceDir: [0, -1, 0],
+      bounceColor: [0.22, 0.22, 0.21],
+      earthshineDir: [-0.5, 0.6, -0.5],
+      earthshineColor: [0.06, 0.12, 0.24],
+      plumePos: [0, -100, 0],
+      plumeColor: [0, 0, 0]
+    };
+
+    function bindMeshAttribs(prog, mesh) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboPos);
+      gl.enableVertexAttribArray(prog.a.aPos);
+      gl.vertexAttribPointer(prog.a.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      if (prog.a.aNorm !== undefined && prog.a.aNorm >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboNorm);
+        gl.enableVertexAttribArray(prog.a.aNorm);
+        gl.vertexAttribPointer(prog.a.aNorm, 3, gl.FLOAT, false, 0, 0);
+      }
+      if (prog.a.aUV !== undefined && prog.a.aUV >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboUV);
+        gl.enableVertexAttribArray(prog.a.aUV);
+        gl.vertexAttribPointer(prog.a.aUV, 2, gl.FLOAT, false, 0, 0);
+      }
+      if (prog.a.aTan !== undefined && prog.a.aTan >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboTan);
+        gl.enableVertexAttribArray(prog.a.aTan);
+        gl.vertexAttribPointer(prog.a.aTan, 3, gl.FLOAT, false, 0, 0);
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+    }
+
+    function beginPBRPass(viewProj, camPos) {
+      useProg(progPBR);
+      gl.uniformMatrix4fv(progPBR.u.uViewProj, false, viewProj);
+      gl.uniform3fv(progPBR.u.uCamPos, camPos);
+      gl.uniform3fv(progPBR.u.uSunDir, sceneLight.sunDir);
+      gl.uniform3fv(progPBR.u.uSunColor, sceneLight.sunColor);
+      gl.uniform3fv(progPBR.u.uBounceDir, sceneLight.bounceDir);
+      gl.uniform3fv(progPBR.u.uBounceColor, sceneLight.bounceColor);
+      gl.uniform3fv(progPBR.u.uEarthshineDir, sceneLight.earthshineDir);
+      gl.uniform3fv(progPBR.u.uEarthshineColor, sceneLight.earthshineColor);
+      gl.uniform3fv(progPBR.u.uPlumeLightPos, sceneLight.plumePos);
+      gl.uniform3fv(progPBR.u.uPlumeLightColor, sceneLight.plumeColor);
+      gl.uniform1i(progPBR.u.uAlbedoTex, 0);
+      gl.uniform1i(progPBR.u.uNormalTex, 1);
+    }
+
+    function drawPBR(mesh, modelMat, mat) {
+      gl.uniformMatrix4fv(progPBR.u.uModel, false, modelMat);
+      gl.uniformMatrix3fv(progPBR.u.uNormalMat, false, M4.normalMatrix3(modelMat));
+      gl.uniform3fv(progPBR.u.uBaseColor, mat.color);
+      gl.uniform1f(progPBR.u.uMetallic, mat.metal);
+      gl.uniform1f(progPBR.u.uRoughness, mat.rough);
+      gl.uniform3fv(progPBR.u.uEmissive, mat.emissive || [0, 0, 0]);
+      gl.uniform1f(progPBR.u.uUVScale, mat.uvScale || 1.0);
+      gl.uniform1f(progPBR.u.uNormalStrength, mat.normStr !== undefined ? mat.normStr : 0.6);
+      gl.uniform1f(progPBR.u.uUseAlbedoTex, mat.albedoTex ? 1.0 : 0.0);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, mat.albedoTex || TEX.panel.albedo);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, mat.normTex || TEX.flatNormal);
+
+      bindMeshAttribs(progPBR, mesh);
+      gl.drawElements(gl.TRIANGLES, mesh.count, mesh.indexType, 0);
+    }
+
+    // Helper to draw a connecting strut cylinder from point A to point B in parentMat space
+    function drawStrut(parentMat, a, b, radius, mat) {
+      const d = V3.sub(b, a);
+      const len = V3.len(d);
+      if (len < 1e-4) return;
+      const mid = V3.scale(V3.add(a, b), 0.5);
+      const dir = V3.scale(d, 1 / len);
+      // Build orthonormal basis with Y along dir
+      let ref = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const x = V3.norm(V3.cross(ref, dir));
+      const z = V3.cross(dir, x);
+      const local = new Float32Array([
+        x[0] * radius, x[1] * radius, x[2] * radius, 0,
+        dir[0] * len,  dir[1] * len,  dir[2] * len,  0,
+        z[0] * radius, z[1] * radius, z[2] * radius, 0,
+        mid[0],        mid[1],        mid[2],        1
+      ]);
+      drawPBR(MESH.cyl12, M4.multiply(parentMat, local), mat);
+    }
+
+    // =========================================================================
+    // 11. DETAILED 3D APOLLO SPACECRAFT BUILDERS (CSM "Columbia", LM "Eagle", Astronaut, Flag, ALSEP)
+    // =========================================================================
+
+    // --- A. APOLLO CSM-107 "COLUMBIA" (Command & Service Module) ---
+    // Local origin: Docking tip at y = +5.6, Service Module engine bell at y = -4.2
+    function drawCSM(rootMat) {
+      // Service Module main cylinder
+      drawPBR(MESH.cyl24, M4.multiply(rootMat, M4.composeTRS([0, -0.4, 0], null, [1.95, 4.5, 1.95])), MAT.silverHull);
+      // Dark radiator bands around Service Module
+      drawPBR(MESH.cyl24, M4.multiply(rootMat, M4.composeTRS([0, -0.9, 0], null, [1.98, 1.5, 1.98])), MAT.darkMetal);
+      // Aft bulkhead ring
+      drawPBR(MESH.cyl24, M4.multiply(rootMat, M4.composeTRS([0, -2.75, 0], null, [1.75, 0.35, 1.75])), MAT.darkMetal);
+      // Large AJ10-137 SPS Main Engine Nozzle Bell
+      drawPBR(MESH.nozzleBell, M4.multiply(rootMat, M4.composeTRS([0, -3.95, 0], null, [1.45, 1.65, 1.45])), MAT.nozzleAlloy);
+
+      // 4 Quad RCS Thruster Pods around upper Service Module
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI * 0.5) + Math.PI * 0.25;
+        const px = Math.cos(a) * 2.08, pz = Math.sin(a) * 2.08;
+        drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([px, 0.9, pz], [0, -a, 0], [0.34, 0.65, 0.34])), MAT.darkMetal);
+      }
+
+      // Steerable S-Band High-Gain Antenna Array (4 iconic parabolic dishes on boom)
+      const antRoot = M4.multiply(rootMat, M4.composeTRS([2.25, -2.55, 0.65], [0.35, 0.4, -0.55], null));
+      drawStrut(rootMat, [1.8, -2.2, 0.4], [2.25, -2.55, 0.65], 0.06, MAT.darkMetal);
+      for (let d = 0; d < 4; d++) {
+        const da = d * Math.PI * 0.5;
+        drawPBR(MESH.dish, M4.multiply(antRoot, M4.composeTRS([Math.cos(da) * 0.48, 0, Math.sin(da) * 0.48], [Math.PI, 0, 0], [0.42, 0.42, 0.42])), MAT.silverHull);
+      }
+
+      // Command Module Conical Capsule (with glossy Kapton/steel heatshield base)
+      drawPBR(MESH.cyl24, M4.multiply(rootMat, M4.composeTRS([0, 1.98, 0], null, [1.98, 0.32, 1.98])), MAT.blackThermal);
+      drawPBR(MESH.coneCM, M4.multiply(rootMat, M4.composeTRS([0, 3.68, 0], null, [1.0, 1.0, 1.0])), MAT.silverHull);
+      // Forward docking collar & probe
+      drawPBR(MESH.cyl12, M4.multiply(rootMat, M4.composeTRS([0, 5.42, 0], null, [0.42, 0.45, 0.42])), MAT.darkMetal);
+      drawPBR(MESH.cyl12, M4.multiply(rootMat, M4.composeTRS([0, 5.82, 0], null, [0.12, 0.55, 0.12])), MAT.silverHull);
+      // Command Module side windows (subtle cabin glow)
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0.52, 3.45, 1.24], [-0.46, 0.36, 0], [0.36, 0.24, 0.08])), MAT.windowGlow);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([-0.52, 3.45, 1.24], [-0.46, -0.36, 0], [0.36, 0.24, 0.08])), MAT.windowGlow);
+    }
+
+    // --- B. APOLLO LM-5 "EAGLE" (Lunar Module) ---
+    // Local origin: y = 0.0 is the exact bottom of deployed footpads!
+    // legDeploy: 0 (stowed folded) .. 1 (fully deployed)
+    // hatchOpen: 0 (closed) .. 1 (open for EVA)
+    function drawLM(rootMat, legDeploy = 1.0, hatchOpen = 0.0, contactBent = false) {
+      // 1. DESCENT STAGE (Octagonal, wrapped in iconic crinkled gold & amber Kapton foil)
+      drawPBR(MESH.octagon, M4.multiply(rootMat, M4.composeTRS([0, 2.48, 0], [0, Math.PI / 8, 0], [2.15, 1.66, 2.15])), MAT.kaptonGold);
+      // Lower heat-shield skirt & amber thermal blanket panels
+      drawPBR(MESH.octagon, M4.multiply(rootMat, M4.composeTRS([0, 1.72, 0], [0, Math.PI / 8, 0], [2.04, 0.24, 2.04])), MAT.kaptonAmber);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 2.52, 1.98], null, [1.25, 1.22, 0.14])), MAT.kaptonAmber);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 2.52, -1.98], null, [1.25, 1.22, 0.14])), MAT.blackThermal);
+      // Descent Propulsion System (DPS) engine bell underneath (bottom at y = 0.58 m)
+      drawPBR(MESH.nozzleBell, M4.multiply(rootMat, M4.composeTRS([0, 1.15, 0], null, [0.88, 0.82, 0.88])), MAT.nozzleAlloy);
+
+      // 2. FOUR DEPLOYABLE LANDING GEAR LEGS (at +Z front, -Z rear, +X right, -X left)
+      const deployR = lerp(2.55, 4.42, legDeploy);
+      const padY = lerp(1.05, 0.07, legDeploy);
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI * 0.5;
+        const c = Math.sin(a), s = Math.cos(a); // i=0 -> +Z (front ladder leg!)
+        const topAnchor = [c * 2.12, 3.22, s * 2.12];
+        const lowAnchorL = [c * 1.95 - s * 0.65, 1.82, s * 1.95 + c * 0.65];
+        const lowAnchorR = [c * 1.95 + s * 0.65, 1.82, s * 1.95 - c * 0.65];
+        const knee = [c * lerp(2.45, 3.55, legDeploy), lerp(2.2, 2.05, legDeploy), s * lerp(2.45, 3.55, legDeploy)];
+        const foot = [c * deployR, padY, s * deployR];
+
+        // Primary telescopic gold-wrapped shock leg + lower leg
+        drawStrut(rootMat, topAnchor, knee, 0.095, MAT.kaptonGold);
+        drawStrut(rootMat, knee, foot, 0.072, MAT.silverHull);
+        // Secondary A-frame truss struts
+        drawStrut(rootMat, lowAnchorL, knee, 0.048, MAT.darkMetal);
+        drawStrut(rootMat, lowAnchorR, knee, 0.048, MAT.darkMetal);
+        drawStrut(rootMat, lowAnchorL, [foot[0] * 0.82, foot[1] + 0.45, foot[2] * 0.82], 0.036, MAT.darkMetal);
+        drawStrut(rootMat, lowAnchorR, [foot[0] * 0.82, foot[1] + 0.45, foot[2] * 0.82], 0.036, MAT.darkMetal);
+
+        // Circular Dish Footpad (exact bottom touches y = 0.0!)
+        drawPBR(MESH.footpad, M4.multiply(rootMat, M4.composeTRS([foot[0], padY, foot[2]], null, [1.0, 1.0, 1.0])), MAT.kaptonGold);
+
+        // Lunar Surface Contact Probes (on 3 legs, NOT on the front ladder leg i=0 — historically accurate!)
+        if (i !== 0 && legDeploy > 0.7) {
+          const probeEnd = contactBent
+            ? [foot[0] * 1.16, 0.04, foot[2] * 1.16]
+            : [foot[0] * 1.05, padY - 1.05, foot[2] * 1.05];
+          drawStrut(rootMat, [foot[0], padY + 0.06, foot[2]], probeEnd, 0.018, MAT.silverHull);
+        }
+
+        // 9-Rung Egress Ladder along the front (+Z, i=0) leg!
+        if (i === 0 && legDeploy > 0.6) {
+          const ladTop = [0, 3.12, 2.52];
+          const ladBot = [0, 0.56, 3.98];
+          drawStrut(rootMat, [-0.24, ladTop[1], ladTop[2]], [-0.24, ladBot[1], ladBot[2]], 0.024, MAT.silverHull);
+          drawStrut(rootMat, [ 0.24, ladTop[1], ladTop[2]], [ 0.24, ladBot[1], ladBot[2]], 0.024, MAT.silverHull);
+          for (let r = 0; r < 9; r++) {
+            const rf = r / 8;
+            const ry = lerp(ladTop[1], ladBot[1], rf);
+            const rz = lerp(ladTop[2], ladBot[2], rf);
+            drawStrut(rootMat, [-0.24, ry, rz], [0.24, ry, rz], 0.018, MAT.silverHull);
+          }
+        }
+      }
+
+      // 3. ASCENT STAGE (Authentic faceted asymmetric Apollo "Bug" cabin!)
+      // Forward cylindrical/faceted crew cabin
+      drawPBR(MESH.octagon, M4.multiply(rootMat, M4.composeTRS([0, 4.78, 0.42], [0, Math.PI / 8, 0], [1.58, 2.28, 1.58])), MAT.ascentGrey);
+      // Right & left equipment/propellant tank bulges
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([1.48, 4.55, -0.18], [0, 0, -0.12], [0.98, 1.62, 1.72])), MAT.blackThermal);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([-1.48, 4.55, -0.18], [0, 0, 0.12], [0.98, 1.62, 1.72])), MAT.ascentGrey);
+      // Aft equipment bay
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 4.72, -1.22], null, [1.95, 1.95, 1.15])), MAT.blackThermal);
+      // Upper mid-section collar & gold/dark thermal insulation strips
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 3.65, 0.12], null, [2.75, 0.56, 2.45])), MAT.blackThermal);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 5.95, 0.25], null, [1.88, 0.36, 1.82])), MAT.darkMetal);
+
+      // Front Porch & Egress Hatch (above front ladder)
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 3.36, 2.26], null, [0.98, 0.09, 0.72])), MAT.ascentGrey);
+      // Hatch door (pivots open during Phase VI EVA)
+      const hatchMat = M4.multiply(rootMat, M4.composeTRS([0.38, 3.92, 1.98], [0, -hatchOpen * 1.45, 0], null));
+      drawPBR(MESH.box, M4.multiply(hatchMat, M4.composeTRS([-0.38, 0, 0], null, [0.76, 0.84, 0.1])), MAT.darkMetal);
+      if (hatchOpen > 0.1) {
+        // Warm illuminated interior doorway
+        drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 3.92, 1.92], null, [0.68, 0.76, 0.06])), MAT.windowGlow);
+      }
+
+      // Iconic Cantilevered Downward-Angled Triangular Cockpit Windows (with cabin glow)
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([-0.54, 5.05, 1.88], [0.22, -0.32, -0.14], [0.52, 0.44, 0.12])), MAT.blackThermal);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([-0.54, 5.05, 1.93], [0.22, -0.32, -0.14], [0.40, 0.34, 0.06])), MAT.windowGlow);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0.54, 5.05, 1.88], [0.22, 0.32, 0.14], [0.52, 0.44, 0.12])), MAT.blackThermal);
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0.54, 5.05, 1.93], [0.22, 0.32, 0.14], [0.40, 0.34, 0.06])), MAT.windowGlow);
+
+      // Top Docking Tunnel & Drogue Port
+      drawPBR(MESH.cyl12, M4.multiply(rootMat, M4.composeTRS([0, 6.26, 0.2], null, [0.58, 0.38, 0.58])), MAT.silverHull);
+
+      // 4 Quad RCS Thruster Clusters on Outriggers (iconic Apollo LM silhouette)
+      const rcsCoords = [[2.08, 4.9, 1.15], [-2.08, 4.9, 1.15], [2.08, 4.9, -0.95], [-2.08, 4.9, -0.95]];
+      for (let i = 0; i < 4; i++) {
+        const rc = rcsCoords[i];
+        drawStrut(rootMat, [rc[0] * 0.65, rc[1], rc[2]], rc, 0.055, MAT.darkMetal);
+        drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS(rc, null, [0.26, 0.34, 0.26])), MAT.silverHull);
+        // Vertical & horizontal thruster bells
+        drawPBR(MESH.cyl12, M4.multiply(rootMat, M4.composeTRS([rc[0], rc[1] + 0.28, rc[2]], null, [0.06, 0.22, 0.06])), MAT.darkMetal);
+        drawPBR(MESH.cyl12, M4.multiply(rootMat, M4.composeTRS([rc[0], rc[1] - 0.28, rc[2]], null, [0.06, 0.22, 0.06])), MAT.darkMetal);
+      }
+
+      // Top S-Band Steerable Dish & Rendezvous Radar Dish
+      drawStrut(rootMat, [0.55, 6.05, 1.05], [0.75, 6.65, 1.25], 0.04, MAT.darkMetal);
+      drawPBR(MESH.dish, M4.multiply(rootMat, M4.composeTRS([0.78, 6.72, 1.28], [1.1, 0.35, -0.3], [0.46, 0.46, 0.46])), MAT.silverHull);
+      drawStrut(rootMat, [-0.45, 6.05, 1.15], [-0.55, 6.75, 1.32], 0.04, MAT.darkMetal);
+      drawPBR(MESH.dish, M4.multiply(rootMat, M4.composeTRS([-0.58, 6.82, 1.35], [0.7, -0.4, 0.2], [0.36, 0.36, 0.36])), MAT.kaptonGold);
+    }
+
+    // --- C. ASTRONAUT NEIL ARMSTRONG (Detailed A7L Apollo Spacesuit + PLSS + Gold Visor) ---
+    function drawAstronaut(rootMat, walkPhase = 0, armRaise = 0) {
+      const legSwing = Math.sin(walkPhase) * 0.28;
+      const armSwing = Math.sin(walkPhase) * 0.20;
+
+      // Torso (A7L White Pressure Suit)
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 1.18, 0], null, [0.46, 0.58, 0.32])), MAT.whiteSuit);
+      // Chest Control Unit (RCU)
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 1.22, 0.20], null, [0.24, 0.18, 0.12])), MAT.ascentGrey);
+      // PLSS Portable Life Support System Backpack
+      drawPBR(MESH.box, M4.multiply(rootMat, M4.composeTRS([0, 1.24, -0.26], null, [0.44, 0.64, 0.24])), MAT.whiteSuit);
+      // Backpack VHF Antenna
+      drawStrut(rootMat, [0.16, 1.56, -0.28], [0.18, 1.98, -0.32], 0.012, MAT.silverHull);
+
+      // Helmet + Iconic Gold Reflective LEVA Sun Visor
+      drawPBR(MESH.sphereMed, M4.multiply(rootMat, M4.composeTRS([0, 1.66, 0.02], null, [0.19, 0.20, 0.19])), MAT.whiteSuit);
+      drawPBR(MESH.sphereMed, M4.multiply(rootMat, M4.composeTRS([0, 1.66, 0.075], null, [0.155, 0.145, 0.15])), MAT.goldVisor);
+
+      // Legs & Overshoes (exact bottom at y = 0.0)
+      const leftLeg = M4.multiply(rootMat, M4.composeTRS([-0.13, 0.88, 0], [legSwing, 0, 0], null));
+      drawPBR(MESH.cyl12, M4.multiply(leftLeg, M4.composeTRS([0, -0.38, 0], null, [0.11, 0.76, 0.11])), MAT.whiteSuit);
+      drawPBR(MESH.box, M4.multiply(leftLeg, M4.composeTRS([0, -0.82, 0.06], null, [0.16, 0.14, 0.28])), MAT.ascentGrey);
+
+      const rightLeg = M4.multiply(rootMat, M4.composeTRS([0.13, 0.88, 0], [-legSwing, 0, 0], null));
+      drawPBR(MESH.cyl12, M4.multiply(rightLeg, M4.composeTRS([0, -0.38, 0], null, [0.11, 0.76, 0.11])), MAT.whiteSuit);
+      drawPBR(MESH.box, M4.multiply(rightLeg, M4.composeTRS([0, -0.82, 0.06], null, [0.16, 0.14, 0.28])), MAT.ascentGrey);
+
+      // Arms (with optional salute/flag-planting raise on right arm)
+      const leftArm = M4.multiply(rootMat, M4.composeTRS([-0.30, 1.40, 0], [-armSwing, 0, 0.18], null));
+      drawPBR(MESH.cyl12, M4.multiply(leftArm, M4.composeTRS([0, -0.28, 0], null, [0.085, 0.56, 0.085])), MAT.whiteSuit);
+      drawPBR(MESH.sphereLow, M4.multiply(leftArm, M4.composeTRS([0, -0.58, 0], null, [0.075, 0.075, 0.075])), MAT.ascentGrey);
+
+      const rightArm = M4.multiply(rootMat, M4.composeTRS([0.30, 1.40, 0], [armSwing - armRaise * 1.15, 0, -0.18 - armRaise * 0.25], null));
+      drawPBR(MESH.cyl12, M4.multiply(rightArm, M4.composeTRS([0, -0.28, 0], null, [0.085, 0.56, 0.085])), MAT.whiteSuit);
+      drawPBR(MESH.sphereLow, M4.multiply(rightArm, M4.composeTRS([0, -0.58, 0], null, [0.075, 0.075, 0.075])), MAT.ascentGrey);
+    }
+
+    // --- D. DEPLOYED US FLAG & ALSEP LASER RETROREFLECTOR ---
+    function drawEVAEquipment(flagPos, flagScale) {
+      if (flagScale <= 0.01) return;
+      const fm = M4.composeTRS(flagPos, [0, -0.45, 0], [flagScale, flagScale, flagScale]);
+      // Vertical pole & telescoping horizontal top rod (keeps flag extended in lunar vacuum)
+      drawStrut(fm, [0, 0, 0], [0, 2.35, 0], 0.022, MAT.silverHull);
+      drawStrut(fm, [0, 2.32, 0], [1.46, 2.32, 0], 0.018, MAT.silverHull);
+      drawPBR(MESH.flag, M4.multiply(fm, M4.composeTRS([0.02, 1.44, 0], null, [1, 1, 1])), MAT.usFlag);
+
+      // ALSEP / Laser Ranging Retroreflector (LRRR) instrument nearby
+      const lrrrPos = [flagPos[0] - 2.3, getTerrainHeight(flagPos[0] - 2.3, flagPos[2] + 1.4), flagPos[2] + 1.4];
+      const lm = M4.composeTRS(lrrrPos, [0, 0.4, 0], [flagScale, flagScale, flagScale]);
+      drawPBR(MESH.box, M4.multiply(lm, M4.composeTRS([0, 0.12, 0], null, [0.75, 0.14, 0.65])), MAT.kaptonGold);
+      drawPBR(MESH.box, M4.multiply(lm, M4.composeTRS([0, 0.34, 0], [0.42, 0, 0], [0.62, 0.08, 0.52])), MAT.silverHull);
+      // TV Camera on tripod
+      const tvPos = [flagPos[0] + 2.4, getTerrainHeight(flagPos[0] + 2.4, flagPos[2] + 2.1), flagPos[2] + 2.1];
+      const tvm = M4.composeTRS(tvPos, [0, -0.9, 0], [flagScale, flagScale, flagScale]);
+      drawStrut(tvm, [-0.28, 0, 0.25], [0, 1.15, 0], 0.016, MAT.darkMetal);
+      drawStrut(tvm, [0.28, 0, 0.25], [0, 1.15, 0], 0.016, MAT.darkMetal);
+      drawStrut(tvm, [0, 0, -0.32], [0, 1.15, 0], 0.016, MAT.darkMetal);
+      drawPBR(MESH.box, M4.multiply(tvm, M4.composeTRS([0, 1.22, 0], [0.1, 0, 0], [0.18, 0.18, 0.42])), MAT.silverHull);
+    }
+
+    // =========================================================================
+    // 12. MISSION PHASES, TELEMETRY & HISTORICAL RADIO COMMS (6 Phases)
+    // =========================================================================
+    const PHASES = [
+      {
+        start: 0.00, end: 0.16,
+        title: 'I. Транслунный перелёт (TLI)',
+        desc: 'Связка «Колумбия» + «Орёл» разгоняется с околоземной орбиты и уходит к Луне.',
+        comms: [
+          { t: 0.00, who: 'ХЬЮСТОН · ЦУП', text: '«Аполлон-11, разрешение на TLI подтверждено. Все параметры двигательной установки в норме.»' },
+          { t: 0.08, who: 'МАЙКЛ КОЛЛИНЗ · CSM', text: '«Хьюстон, Земля уходит за корму. Голубой серп невероятно ярок на фоне чёрного неба.»' }
+        ]
+      },
+      {
+        start: 0.16, end: 0.34,
+        title: 'II. Выход на лунную орбиту (LOI)',
+        desc: 'Корабль приближается к кратерной Луне и включает маршевый двигатель SPS для торможения.',
+        comms: [
+          { t: 0.16, who: 'НИЛ АРМСТРОНГ · КОМАНДИР', text: '«Луна заполняет весь иллюминатор. Готовимся к включению двигателя SPS на торможение.»' },
+          { t: 0.25, who: 'БАЗЗ ОЛДРИН · ПИЛОТ LM', text: '«Импульс LOI-1 выполнен точно! Мы на эллиптической орбите Луны. Видим восход Земли!»' }
+        ]
+      },
+      {
+        start: 0.34, end: 0.50,
+        title: 'III. Расстыковка «Орла» и «Колумбии»',
+        desc: 'Лунный модуль «Орёл» отделяется от командного модуля на низкой орбите и выпускает опоры.',
+        comms: [
+          { t: 0.34, who: 'МАЙКЛ КОЛЛИНЗ · CSM', text: '«Замки открыты. „Орёл“ расправил крылья! Опоры выпущены, всё выглядит отлично.»' },
+          { t: 0.43, who: 'НИЛ АРМСТРОНГ · LM «ОРЁЛ»', text: '«Спасибо, Майк. Увидимся на орбите. Переходим в посадочную ориентацию.»' }
+        ]
+      },
+      {
+        start: 0.50, end: 0.68,
+        title: 'IV. Торможение и спуск (PDI)',
+        desc: 'Модуль «Орёл» снижается над Морем Спокойствия, пролетая над усеянным валунами Западным кратером.',
+        comms: [
+          { t: 0.50, who: 'ХЬЮСТОН · ЦУП', text: '«„Орёл“, вы допущены к посадке. Включайте посадочный двигатель DPS, высота 400 метров.»' },
+          { t: 0.59, who: 'НИЛ АРМСТРОНГ · LM «ОРЁЛ»', text: '«Прямо по курсу каменистый кратер размером с футбольное поле. Беру ручное управление, ухожу дальше!»' }
+        ]
+      },
+      {
+        start: 0.68, end: 0.84,
+        title: 'V. Первое прилунение (База Спокойствия)',
+        desc: 'Зависание в столбе лунной пыли, срабатывание датчиков касания и историческая посадка на Луну.',
+        comms: [
+          { t: 0.68, who: 'БАЗЗ ОЛДРИН · LM «ОРЁЛ»', text: '«30 метров... 12 метров, поднимается лунная пыль! Слабая тень на грунте. Вниз полметра в секунду...»' },
+          { t: 0.775, who: 'БАЗЗ ОЛДРИН · LM «ОРЁЛ»', text: '«КОНТАКТ! Лампа касания горит! Остановка двигателя...»' },
+          { t: 0.795, who: 'НИЛ АРМСТРОНГ · БАЗА СПОКОЙСТВИЯ', text: '«Хьюстон, говорит База Спокойствия. „Орёл“ сел.»' }
+        ]
+      },
+      {
+        start: 0.84, end: 1.00,
+        title: 'VI. Первый шаг человека на Луне (EVA)',
+        desc: 'Нил Армстронг спускается по трапу на лунный реголит, оставляет первые следы и устанавливает флаг.',
+        comms: [
+          { t: 0.84, who: 'НИЛ АРМСТРОНГ · EVA', text: '«Я на нижней ступеньке трапа. Опоры ушли в грунт всего на пару сантиметров. Поверхность — мелкая, как порошок.»' },
+          { t: 0.90, who: 'НИЛ АРМСТРОНГ · ПЕРВЫЙ ШАГ', text: '«Это один маленький шаг для человека, но гигантский скачок для всего человечества.»' },
+          { t: 0.955, who: 'БАЗЗ ОЛДРИН · EVA', text: '«Великолепное запустение... Флаг и лазерный отражатель установлены. Земля сияет прямо над нами.»' }
+        ]
+      }
+    ];
+
+    function formatMET(t) {
+      // Piecewise authentic Apollo 11 Mission Elapsed Time (HH:MM:SS)
+      let secs;
+      if (t < 0.16)      secs = lerp(2 * 3600 + 44 * 60 + 16, 4 * 3600 + 12 * 60, t / 0.16);
+      else if (t < 0.34) secs = lerp(75 * 3600 + 49 * 60 + 50, 76 * 3600 + 4 * 60, (t - 0.16) / 0.18);
+      else if (t < 0.50) secs = lerp(100 * 3600 + 12 * 60, 100 * 3600 + 28 * 60, (t - 0.34) / 0.16);
+      else if (t < 0.68) secs = lerp(102 * 3600 + 33 * 60 + 5, 102 * 3600 + 43 * 60 + 20, (t - 0.50) / 0.18);
+      else if (t < 0.84) secs = lerp(102 * 3600 + 43 * 60 + 20, 102 * 3600 + 46 * 60 + 10, (t - 0.68) / 0.16);
+      else               secs = lerp(109 * 3600 + 22 * 60, 109 * 3600 + 44 * 60, (t - 0.84) / 0.16);
+      const hh = Math.floor(secs / 3600);
+      const mm = Math.floor((secs % 3600) / 60);
+      const ss = Math.floor(secs % 60);
+      return `T+ ${String(hh).padStart(3, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // 13. PROCEDURAL WEB AUDIO ENGINE (NASA Quindar Beeps + Engine Rumble)
+    // =========================================================================
+    let audioCtx = null;
+    let audioEnabled = false;
+    let engineGain = null;
+    let lastCommsKey = '';
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+
+      // Filtered pink/brown noise for subtle spacecraft cabin & rocket engine rumble
+      const bufSize = audioCtx.sampleRate * 2;
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const w = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.025 * w) / 1.025;
+        lastOut = data[i];
+        data[i] *= 3.2;
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buf;
+      noise.loop = true;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 140;
+
+      engineGain = audioCtx.createGain();
+      engineGain.gain.value = 0.0;
+
+      noise.connect(filter);
+      filter.connect(engineGain);
+      engineGain.connect(audioCtx.destination);
+      noise.start();
+    }
+
+    function playQuindarBeep(freq = 2525, dur = 0.16) {
+      if (!audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.045, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    // =========================================================================
+    // 14. INTERACTIVE CAMERA & PLAYBACK STATE
+    // =========================================================================
+    const state = {
+      t: 0.0,               // Normalized mission progress [0..1]
+      playing: true,
+      speed: 1.0,
+      durationSec: 112.0,   // Full cinematic mission ~112 s at 1x
+      camMode: 0,           // 0: Кино (cinematic), 1: Орбита (free orbit), 2: Посадка/Поверхность
+      orbitYaw: 0.0,
+      orbitPitch: 0.0,
+      orbitZoom: 1.0,
+      userDragging: false,
+      lastX: 0,
+      lastY: 0,
+      camPosSmooth: [0, 5, 22],
+      camTargetSmooth: [0, 0, 0],
+      camInitialized: false,
+      hudHidden: false,
+      touchdownTriggered: false
+    };
+
+    const CAM_MODES = ['Кино', 'Орбита', 'Крупно'];
+    const SPEEDS = [0.5, 1.0, 2.0, 4.0];
+    let speedIdx = 1;
+
+    // UI Elements
+    const ui = {
+      met: document.getElementById('met-display'),
+      title: document.getElementById('phase-title'),
+      desc: document.getElementById('phase-desc'),
+      alt: document.getElementById('tel-alt'),
+      vel: document.getElementById('tel-vel'),
+      thrust: document.getElementById('tel-thrust'),
+      fuel: document.getElementById('tel-fuel'),
+      lightEngine: document.getElementById('light-engine'),
+      lightContact: document.getElementById('light-contact'),
+      commsSpeaker: document.getElementById('comms-speaker'),
+      commsText: document.getElementById('comms-text'),
+      slider: document.getElementById('timeline-slider'),
+      btnPlay: document.getElementById('btn-play'),
+      btnSpeed: document.getElementById('btn-speed'),
+      btnCam: document.getElementById('btn-cam'),
+      btnAudio: document.getElementById('btn-audio'),
+      btnHud: document.getElementById('btn-hud'),
+      btnRestore: document.getElementById('hud-restore-btn'),
+      hud: document.getElementById('hud'),
+      fade: document.getElementById('scene-fade'),
+      phaseBtns: Array.from(document.querySelectorAll('.phase-btn'))
+    };
+
+    // Controls Wiring
+    ui.phaseBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.phase, 10);
+        state.t = PHASES[idx].start + 0.002;
+        state.orbitYaw = 0;
+        state.orbitPitch = 0;
+        state.orbitZoom = 1.0;
+        state.camInitialized = false;
+      });
+    });
+
+    ui.btnPlay.addEventListener('click', () => {
+      if (!state.playing && state.t >= 0.995) {
+        state.t = 0.0;
+        state.camInitialized = false;
+      }
+      state.playing = !state.playing;
+      ui.btnPlay.textContent = state.playing ? '❚❚ Пауза' : '▶ Пуск';
+    });
+
+    ui.btnSpeed.addEventListener('click', () => {
+      speedIdx = (speedIdx + 1) % SPEEDS.length;
+      state.speed = SPEEDS[speedIdx];
+      ui.btnSpeed.textContent = `${state.speed.toFixed(1)}×`;
+    });
+
+    ui.btnCam.addEventListener('click', () => {
+      state.camMode = (state.camMode + 1) % CAM_MODES.length;
+      ui.btnCam.textContent = `Камера: ${CAM_MODES[state.camMode]}`;
+      if (state.camMode === 0) {
+        state.orbitYaw = 0;
+        state.orbitPitch = 0;
+        state.orbitZoom = 1.0;
+      }
+    });
+
+    ui.btnAudio.addEventListener('click', () => {
+      initAudio();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      audioEnabled = !audioEnabled;
+      ui.btnAudio.textContent = audioEnabled ? 'Звук: Вкл' : 'Звук: Выкл';
+      ui.btnAudio.classList.toggle('active-toggle', audioEnabled);
+      if (audioEnabled) playQuindarBeep(2525, 0.14);
+      else if (engineGain && audioCtx) engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+    });
+
+    function toggleHud() {
+      state.hudHidden = !state.hudHidden;
+      ui.hud.classList.toggle('hidden-hud', state.hudHidden);
+      ui.btnRestore.classList.toggle('visible', state.hudHidden);
+    }
+    ui.btnHud.addEventListener('click', toggleHud);
+    ui.btnRestore.addEventListener('click', toggleHud);
+
+    ui.slider.addEventListener('input', () => {
+      state.t = parseFloat(ui.slider.value) / 1000.0;
+    });
+
+    // Pointer / Touch Camera Controls
+    canvas.addEventListener('pointerdown', (e) => {
+      state.userDragging = true;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.userDragging) return;
+      const dx = e.clientX - state.lastX;
+      const dy = e.clientY - state.lastY;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      state.orbitYaw -= dx * 0.0065;
+      state.orbitPitch = clamp(state.orbitPitch + dy * 0.0055, -1.15, 1.15);
+    });
+
+    canvas.addEventListener('pointerup', () => { state.userDragging = false; });
+    canvas.addEventListener('pointercancel', () => { state.userDragging = false; });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.orbitZoom = clamp(state.orbitZoom * (1 + e.deltaY * 0.0011), 0.35, 3.2);
+    }, { passive: false });
+
+    canvas.addEventListener('dblclick', () => {
+      state.orbitYaw = 0;
+      state.orbitPitch = 0;
+      state.orbitZoom = 1.0;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); ui.btnPlay.click(); }
+      else if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') toggleHud();
+      else if (e.key === 'c' || e.key === 'C' || e.key === 'с' || e.key === 'С') ui.btnCam.click();
+      else if (e.key >= '1' && e.key <= '6') {
+        const idx = parseInt(e.key, 10) - 1;
+        state.t = PHASES[idx].start + 0.002;
+        state.camInitialized = false;
+      }
+    });
+
+    // =========================================================================
+    // 15. MAIN 3D SCENE RENDERER & MISSION CHOREOGRAPHY
+    // =========================================================================
+    function drawStarsAndSun(view, proj, sunDir, pixelRatio) {
+      // Remove translation from view matrix for infinite skybox
+      const skyView = new Float32Array(view);
+      skyView[12] = 0; skyView[13] = 0; skyView[14] = 0;
+      const skyVP = M4.multiply(proj, skyView);
+
+      gl.depthMask(false);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+
+      // Stars
+      useProg(progStar);
+      gl.uniformMatrix4fv(progStar.u.uViewProj, false, skyVP);
+      gl.uniform1f(progStar.u.uPixelRatio, pixelRatio);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, MESH.stars.vboPos);
+      gl.vertexAttribPointer(progStar.a.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, MESH.stars.vboCol);
+      gl.vertexAttribPointer(progStar.a.aColor, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, MESH.stars.vboSize);
+      gl.vertexAttribPointer(progStar.a.aSize, 1, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.POINTS, 0, MESH.stars.count);
+
+      // Sun Corona Billboard
+      useProg(progSun);
+      gl.uniform3fv(progSun.u.uSunPos, V3.scale(sunDir, 2800));
+      gl.uniformMatrix4fv(progSun.u.uView, false, skyView);
+      gl.uniformMatrix4fv(progSun.u.uProj, false, proj);
+      gl.uniform1f(progSun.u.uScale, 520.0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, MESH.sunQuad);
+      gl.vertexAttribPointer(progSun.a.aQuad, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+    }
+
+    function drawEarthBody(pos, radius, rotY, viewProj, camPos, sunDir, time) {
+      const m = M4.composeTRS(pos, [0.22, rotY, 0.14], [radius, radius, radius]);
+      useProg(progEarth);
+      gl.uniformMatrix4fv(progEarth.u.uModel, false, m);
+      gl.uniformMatrix4fv(progEarth.u.uViewProj, false, viewProj);
+      gl.uniformMatrix3fv(progEarth.u.uNormalMat, false, M4.normalMatrix3(m));
+      gl.uniform3fv(progEarth.u.uCamPos, camPos);
+      gl.uniform3fv(progEarth.u.uSunDir, sunDir);
+      gl.uniform1f(progEarth.u.uTime, time);
+      gl.uniform1i(progEarth.u.uEarthTex, 0);
+      gl.uniform1i(progEarth.u.uCloudTex, 1);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, TEX.earth.albedo);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, TEX.earth.clouds);
+
+      bindMeshAttribs(progEarth, MESH.sphereHi);
+      gl.drawElements(gl.TRIANGLES, MESH.sphereHi.count, MESH.sphereHi.indexType, 0);
+
+      // Outer Rayleigh Atmospheric Halo
+      const ma = M4.composeTRS(pos, [0.22, rotY, 0.14], [radius * 1.055, radius * 1.055, radius * 1.055]);
+      useProg(progAtmo);
+      gl.uniformMatrix4fv(progAtmo.u.uModel, false, ma);
+      gl.uniformMatrix4fv(progAtmo.u.uViewProj, false, viewProj);
+      gl.uniformMatrix3fv(progAtmo.u.uNormalMat, false, M4.normalMatrix3(ma));
+      gl.uniform3fv(progAtmo.u.uCamPos, camPos);
+      gl.uniform3fv(progAtmo.u.uSunDir, sunDir);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.depthMask(false);
+      gl.cullFace(gl.FRONT);
+      bindMeshAttribs(progAtmo, MESH.sphereMed);
+      gl.drawElements(gl.TRIANGLES, MESH.sphereMed.count, MESH.sphereMed.indexType, 0);
+      gl.cullFace(gl.BACK);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    function drawMoonSphere(pos, radius, rotY, viewProj, camPos, sunDir) {
+      const m = M4.composeTRS(pos, [0.06, rotY, 0.04], [radius, radius, radius]);
+      useProg(progMoon);
+      gl.uniformMatrix4fv(progMoon.u.uModel, false, m);
+      gl.uniformMatrix4fv(progMoon.u.uViewProj, false, viewProj);
+      gl.uniformMatrix3fv(progMoon.u.uNormalMat, false, M4.normalMatrix3(m));
+      gl.uniform3fv(progMoon.u.uCamPos, camPos);
+      gl.uniform3fv(progMoon.u.uSunDir, sunDir);
+      gl.uniform1i(progMoon.u.uMoonTex, 0);
+      gl.uniform1i(progMoon.u.uMoonNorm, 1);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, TEX.moon.albedo);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, TEX.moon.normal);
+
+      bindMeshAttribs(progMoon, MESH.sphereHi);
+      gl.drawElements(gl.TRIANGLES, MESH.sphereHi.count, MESH.sphereHi.indexType, 0);
+    }
+
+    function drawPlume(modelMat, viewProj, time, intensity, coreCol, outerCol) {
+      if (intensity <= 0.01) return;
+      useProg(progPlume);
+      gl.uniformMatrix4fv(progPlume.u.uModel, false, modelMat);
+      gl.uniformMatrix4fv(progPlume.u.uViewProj, false, viewProj);
+      gl.uniform1f(progPlume.u.uTime, time);
+      gl.uniform1f(progPlume.u.uIntensity, intensity);
+      gl.uniform3fv(progPlume.u.uCoreColor, coreCol);
+      gl.uniform3fv(progPlume.u.uOuterColor, outerCol);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, MESH.plume.vboPos);
+      gl.enableVertexAttribArray(progPlume.a.aPos);
+      gl.vertexAttribPointer(progPlume.a.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, MESH.plume.vboUV);
+      gl.enableVertexAttribArray(progPlume.a.aUV);
+      gl.vertexAttribPointer(progPlume.a.aUV, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, MESH.plume.ibo);
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      gl.drawElements(gl.TRIANGLES, MESH.plume.count, gl.UNSIGNED_SHORT, 0);
+      gl.enable(gl.CULL_FACE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    // =========================================================================
+    // 16. FRAME UPDATE & TELEMETRY SYNC
+    // =========================================================================
+    function updateHUD(t, telemetry) {
+      ui.met.textContent = formatMET(t);
+      if (!state.userDragging) {
+        ui.slider.value = Math.round(t * 1000);
+      }
+
+      let activeIdx = 0;
+      for (let i = 0; i < PHASES.length; i++) {
+        if (t >= PHASES[i].start && (t < PHASES[i].end || i === PHASES.length - 1)) {
+          activeIdx = i;
+          break;
+        }
+      }
+      const ph = PHASES[activeIdx];
+      ui.title.textContent = ph.title;
+      ui.desc.textContent = ph.desc;
+      ui.phaseBtns.forEach((b, i) => b.classList.toggle('active', i === activeIdx));
+
+      // Comms caption selection
+      let activeComm = ph.comms[0];
+      for (let i = 0; i < ph.comms.length; i++) {
+        if (t >= ph.comms[i].t) activeComm = ph.comms[i];
+      }
+      const commsKey = `${activeIdx}_${activeComm.t}`;
+      if (commsKey !== lastCommsKey) {
+        lastCommsKey = commsKey;
+        ui.commsSpeaker.textContent = activeComm.who;
+        ui.commsText.textContent = activeComm.text;
+        playQuindarBeep(2525, 0.14);
+      }
+
+      // Live Telemetry numbers
+      ui.alt.textContent = telemetry.altText;
+      ui.vel.textContent = telemetry.velText;
+      ui.thrust.textContent = `${Math.round(telemetry.thrustPct)} %`;
+      ui.fuel.textContent = `${telemetry.fuelPct.toFixed(1)} %`;
+
+      ui.lightEngine.classList.toggle('active-engine', telemetry.thrustPct > 2);
+      ui.lightContact.classList.toggle('active-contact', telemetry.contact);
+
+      // Update Web Audio engine rumble smoothly
+      if (audioEnabled && engineGain && audioCtx) {
+        const targetGain = (telemetry.thrustPct > 2) ? (0.04 + (telemetry.thrustPct / 100) * 0.12) : 0.008;
+        engineGain.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.12);
+      }
+    }
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(window.innerWidth * dpr);
+      const h = Math.floor(window.innerHeight * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      return { w: canvas.width, h: canvas.height, dpr };
+    }
+
+    let prevNow = performance.now();
+    let elapsedTime = 0;
+
+    function renderFrame(now) {
+      const rawDt = Math.min((now - prevNow) / 1000.0, 0.05);
+      prevNow = now;
+      elapsedTime += rawDt;
+
+      if (state.playing) {
+        state.t += (rawDt * state.speed) / state.durationSec;
+        if (state.t >= 1.0) {
+          state.t = 1.0;
+          state.playing = false;
+          ui.btnPlay.textContent = '▶ Повтор';
+        }
+      }
+
+      // Restart cleanly if user presses Play at the very end
+      if (state.playing && state.t >= 0.999) {
+        state.t = 0.0;
+      }
+
+      const { w, h, dpr } = resizeCanvas();
+      const aspect = w / Math.max(h, 1);
+      const t = state.t;
+
+      // Subtle cinematic fade right across orbital -> surface cut (t = 0.50)
+      const cutDist = Math.abs(t - 0.50);
+      ui.fade.style.opacity = cutDist < 0.012 ? String(1.0 - cutDist / 0.012) : '0';
+
+      gl.clearColor(0.006, 0.008, 0.014, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+
+      const telemetry = { altText: '', velText: '', thrustPct: 0, fuelPct: 100, contact: false };
+
+      let desiredCamPos = [0, 6, 22];
+      let desiredTarget = [0, 0, 0];
+      let baseDist = 20;
+
+      // =====================================================================
+      // REGIME 1: ORBITAL & CISLUNAR SPACE (Phases I, II, III : t < 0.50)
+      // =====================================================================
+      if (t < 0.50) {
+        const sunDir = V3.norm([0.82, 0.24, 0.52]);
+        sceneLight.sunDir = sunDir;
+        sceneLight.sunColor = [3.15, 3.08, 2.95];
+        sceneLight.plumeColor = [0, 0, 0];
+
+        let earthPos, earthR, moonPos, moonR;
+        let csmMat, lmMat;
+        let legDeploy = 0.0;
+        let spsPlume = 0.0;
+
+        if (t < 0.16) {
+          // PHASE I: Trans-Lunar Injection (TLI) departing Earth
+          const p = t / 0.16;
+          earthPos = [-180 - p * 420, -145 - p * 160, -280 - p * 540];
+          earthR = 235;
+          moonPos = [680 - p * 120, 180 - p * 30, 1280 - p * 220];
+          moonR = 48;
+
+          const stackRot = [0.22 + p * 0.12, -0.55 + p * 0.28, -0.32];
+          const stackMat = M4.composeTRS([0, 0, 0], stackRot, null);
+          csmMat = stackMat;
+          // Docked nose-to-nose: LM docking tunnel (y = 6.26) meets CSM docking probe (y = 5.95)
+          lmMat = M4.multiply(stackMat, M4.composeTRS([0, 12.25, 0], [Math.PI, 0, 0], null));
+          spsPlume = smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.65, 0.95, p));
+
+          sceneLight.bounceDir = V3.norm(earthPos);
+          sceneLight.bounceColor = [0.14 * (1 - p * 0.6), 0.28 * (1 - p * 0.6), 0.52 * (1 - p * 0.6)];
+          sceneLight.earthshineDir = V3.norm(earthPos);
+          sceneLight.earthshineColor = [0.06, 0.12, 0.22];
+
+          desiredTarget = [0, 3.2, 0];
+          desiredCamPos = [lerp(18, 24, p), lerp(5.5, 9.5, p), lerp(16, -18, p)];
+          baseDist = 24;
+
+          const altKm = Math.round(lerp(420, 62400, p * p));
+          telemetry.altText = `${altKm.toLocaleString('ru-RU')} км`;
+          telemetry.velText = `${lerp(10.84, 5.42, p).toFixed(2)} км/с`;
+          telemetry.thrustPct = spsPlume * 100;
+          telemetry.fuelPct = lerp(99.5, 76.2, p);
+        } else if (t < 0.34) {
+          // PHASE II: Translunar Arrival & Lunar Orbit Insertion (LOI) with Earthrise!
+          const p = (t - 0.16) / 0.18;
+          // Moon grows huge beneath the spacecraft
+          moonPos = [lerp(180, 0, smootherstep(0, 0.7, p)), lerp(-290, -495, p), lerp(420, 0, smootherstep(0, 0.7, p))];
+          moonR = 420;
+          // Earth glowing blue in the dark sky rising over lunar limb
+          earthPos = [-480, lerp(-80, 165, p), -980];
+          earthR = 52;
+
+          // Spacecraft flips retrograde to fire SPS engine for orbital capture
+          const pitchFlip = lerp(-0.35, 1.38, smootherstep(0.05, 0.45, p));
+          const stackMat = M4.composeTRS([0, 0, 0], [pitchFlip, 0.45 - p * 0.55, 0.18], null);
+          csmMat = stackMat;
+          lmMat = M4.multiply(stackMat, M4.composeTRS([0, 12.25, 0], [Math.PI, 0, 0], null));
+          spsPlume = smoothstep(0.32, 0.42, p) * (1.0 - smoothstep(0.76, 0.92, p));
+
+          sceneLight.bounceDir = [0, -1, 0];
+          sceneLight.bounceColor = [0.24, 0.23, 0.22];
+          sceneLight.earthshineDir = V3.norm(earthPos);
+          sceneLight.earthshineColor = [0.05, 0.10, 0.18];
+
+          desiredTarget = [0, 2.0, 0];
+          desiredCamPos = [lerp(-22, 19, p), lerp(7.5, 6.0, p), lerp(20, 22, p)];
+          baseDist = 25;
+
+          const altKm = Math.round(lerp(14200, 112, Math.pow(p, 0.6)));
+          telemetry.altText = `${altKm.toLocaleString('ru-RU')} км`;
+          telemetry.velText = `${lerp(2.48, 1.63, p).toFixed(2)} км/с`;
+          telemetry.thrustPct = spsPlume * 100;
+          telemetry.fuelPct = lerp(76.2, 54.0, p);
+        } else {
+          // PHASE III: Undocking of LM "Eagle" from CSM "Columbia" in Low Lunar Orbit
+          const p = (t - 0.34) / 0.16;
+          moonPos = [0, -560, 0];
+          moonR = 490;
+          earthPos = [-520, 210, -1050];
+          earthR = 54;
+
+          const sep = smootherstep(0.08, 0.95, p) * 14.5;
+          legDeploy = smootherstep(0.22, 0.68, p);
+
+          // Columbia drifts gently away to the left (-X)
+          csmMat = M4.composeTRS([-sep * 0.62 - 3.6, 0.4, -sep * 0.15], [0, 0, -Math.PI * 0.5], null);
+          // Eagle drifts right (+X) and rotates upright for visual inspection & descent prep
+          const lmRotY = smootherstep(0.35, 0.95, p) * 1.35;
+          const lmRotZ = lerp(Math.PI * 0.5, 0.0, smootherstep(0.30, 0.88, p));
+          lmMat = M4.composeTRS([sep * 0.55 + 2.8, -0.8 * p, sep * 0.12], [0, lmRotY, lmRotZ], null);
+
+          // Subtle RCS cold gas puffs during undocking & attitude rotation
+          if (p > 0.08 && p < 0.72 && Math.random() < 0.45) {
+            const lx = sep * 0.55 + 2.8;
+            spawnParticle(lx - 1.2, 0.8, 0.4, -3.5 - Math.random() * 2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0.65, 0.55, 0.85, 0.92, 1.0, 0);
+          }
+
+          sceneLight.bounceDir = [0, -1, 0];
+          sceneLight.bounceColor = [0.30, 0.29, 0.27];
+          sceneLight.earthshineDir = V3.norm(earthPos);
+          sceneLight.earthshineColor = [0.05, 0.10, 0.18];
+
+          desiredTarget = [sep * 0.35 + 1.4, 1.6, 0];
+          desiredCamPos = [lerp(2, 13.5, p), lerp(6.5, 7.2, p), lerp(21, 14.5, p)];
+          baseDist = 18;
+
+          telemetry.altText = `${Math.round(lerp(112, 15.2, p * p))} км`;
+          telemetry.velText = `${lerp(1.63, 1.69, p).toFixed(2)} км/с`;
+          telemetry.thrustPct = (p > 0.08 && p < 0.32) ? 6 : 0;
+          telemetry.fuelPct = 100.0; // Switching telemetry to Eagle DPS tanks!
+        }
+
+        // Apply camera mode & user orbit offsets
+        const camOffset = V3.sub(desiredCamPos, desiredTarget);
+        const rBase = V3.len(camOffset) * state.orbitZoom * (state.camMode === 2 ? 0.62 : 1.0);
+        const baseYaw = Math.atan2(camOffset[0], camOffset[2]);
+        const basePitch = Math.asin(clamp(camOffset[1] / Math.max(V3.len(camOffset), 0.01), -0.95, 0.95));
+        const yaw = baseYaw + state.orbitYaw + (state.camMode === 1 ? elapsedTime * 0.18 : 0);
+        const pitch = clamp(basePitch + state.orbitPitch, -1.25, 1.25);
+
+        const camGoal = [
+          desiredTarget[0] + rBase * Math.cos(pitch) * Math.sin(yaw),
+          desiredTarget[1] + rBase * Math.sin(pitch),
+          desiredTarget[2] + rBase * Math.cos(pitch) * Math.cos(yaw)
+        ];
+
+        if (!state.camInitialized) {
+          state.camPosSmooth = camGoal;
+          state.camTargetSmooth = desiredTarget;
+          state.camInitialized = true;
+        } else {
+          const damp = 1.0 - Math.exp(-rawDt * 6.5);
+          state.camPosSmooth = V3.lerp(state.camPosSmooth, camGoal, damp);
+          state.camTargetSmooth = V3.lerp(state.camTargetSmooth, desiredTarget, damp);
+        }
+
+        const view = M4.lookAt(state.camPosSmooth, state.camTargetSmooth, [0, 1, 0]);
+        const proj = M4.perspective(46 * Math.PI / 180, aspect, 0.25, 6500.0);
+        const viewProj = M4.multiply(proj, view);
+
+        // Draw Celestial Backdrop
+        drawStarsAndSun(view, proj, sunDir, dpr);
+        drawEarthBody(earthPos, earthR, elapsedTime * 0.018 + 2.4, viewProj, state.camPosSmooth, sunDir, elapsedTime);
+        drawMoonSphere(moonPos, moonR, elapsedTime * 0.012 + (t > 0.34 ? t * 2.5 : 0.8), viewProj, state.camPosSmooth, sunDir);
+
+        // Draw Apollo Spacecraft Stack
+        beginPBRPass(viewProj, state.camPosSmooth);
+        drawCSM(csmMat);
+        drawLM(lmMat, legDeploy, 0.0, false);
+
+        // Draw SPS Engine Exhaust Plume
+        if (spsPlume > 0.01) {
+          const plumeMat = M4.multiply(csmMat, M4.composeTRS([0, -4.65, 0], null, [1.25, 1.45 * spsPlume, 1.25]));
+          drawPlume(plumeMat, viewProj, elapsedTime, spsPlume * 0.92, [1.0, 0.92, 0.78], [0.85, 0.42, 0.16]);
+        }
+
+        updateAndDrawParticles(rawDt, viewProj, dpr);
+      }
+      // =====================================================================
+      // REGIME 2: POWERED DESCENT, FIRST MOON LANDING & EVA (t >= 0.50)
+      // =====================================================================
+      else {
+        // Authentic Apollo 11 Low-Angle Sun (~12.5 deg elevation from ESE) -> iconic razor-sharp long lunar shadows!
+        const sunDir = V3.norm([0.88, 0.22, -0.42]);
+        sceneLight.sunDir = sunDir;
+        sceneLight.sunColor = [3.35, 3.26, 3.10];
+        sceneLight.bounceDir = [0, -1, 0];
+        sceneLight.bounceColor = [0.34, 0.33, 0.31]; // Bright sunlit regolith bounce onto gold Kapton underside!
+        sceneLight.earthshineDir = V3.norm([-0.55, 0.58, -0.60]);
+        sceneLight.earthshineColor = [0.05, 0.11, 0.22];
+
+        let lmPos = [0, 0, 0];
+        let lmRot = [0, 0, 0];
+        let dpsThrust = 0.0;
+        let contactLight = false;
+        let hatchOpen = 0.0;
+        let showAstro = false;
+        let astroPos = [0, 0, 0];
+        let astroYaw = 0;
+        let astroWalk = 0;
+        let astroArmRaise = 0;
+        let flagScale = 0.0;
+        let footprintProgress = 0.0;
+        let altMeters = 0;
+        let velMs = 0;
+        let fuelPct = 12.0;
+
+        if (t < 0.68) {
+          // PHASE IV: Powered Descent (PDI -> High Gate -> Low Gate over West Crater)
+          const p = (t - 0.50) / 0.18;
+          const ease = smootherstep(0, 1, p);
+          const x = lerp(420, 36, Math.pow(p, 0.85));
+          const z = lerp(-48, 4, p);
+          const y = lerp(195, 38, Math.pow(p, 0.88));
+          lmPos = [x, y, z];
+
+          // Authentic Apollo pitchover: tilted nose-up to brake horizontally, pitching upright near Low Gate
+          const pitchZ = lerp(-0.68, -0.18, ease);
+          lmRot = [Math.sin(p * 5) * 0.025, -Math.PI * 0.5, pitchZ];
+          dpsThrust = lerp(0.95, 0.58, p);
+          altMeters = y;
+          velMs = lerp(96.0, 14.5, p);
+          fuelPct = lerp(42.0, 13.8, p);
+
+          desiredTarget = [x - 4, y + 1.5, z];
+          desiredCamPos = [x - lerp(28, 19, p), y + lerp(7, 4, p), z + lerp(22, 18, p)];
+        } else if (t < 0.84) {
+          // PHASE V: Final Hover, Regolith Dust Blast & HISTORIC FIRST TOUCHDOWN!
+          const p = (t - 0.68) / 0.16;
+          const touchP = 0.60; // Touchdown happens at p = 0.60 (t = 0.776)!
+
+          if (p < touchP) {
+            const q = p / touchP;
+            const horiz = Math.pow(1.0 - q, 1.9);
+            const x = 36 * horiz;
+            const z = 4 * horiz;
+            // Smooth controlled descent with brief hover flare around 8m altitude
+            const y = 38 * Math.pow(1.0 - q, 1.75);
+            lmPos = [x, y, z];
+            const sway = Math.sin(q * 11.0) * 0.035 * (1.0 - q);
+            lmRot = [sway, lerp(-Math.PI * 0.5, 0.0, smootherstep(0.1, 0.85, q)), -0.18 * (1.0 - q)];
+            dpsThrust = lerp(0.58, 0.36, q);
+            altMeters = y;
+            velMs = lerp(14.5, 0.45, q);
+            fuelPct = lerp(13.8, 5.2, q);
+            contactLight = y <= 1.15;
+
+            // Radial lunar regolith dust blasting horizontally in vacuum below 26m altitude!
+            if (y < 26.0 && dpsThrust > 0.1) {
+              const intensity = smoothstep(26.0, 1.5, y);
+              const spawnCount = Math.floor(2 + intensity * 7);
+              for (let s = 0; s < spawnCount; s++) {
+                const a = Math.random() * Math.PI * 2;
+                const spd = (8.0 + Math.random() * 14.0) * (0.5 + intensity * 0.8);
+                const r0 = 0.5 + Math.random() * 1.4;
+                spawnParticle(
+                  x + Math.cos(a) * r0,
+                  getTerrainHeight(x, z) + 0.25 + Math.random() * 0.5,
+                  z + Math.sin(a) * r0,
+                  Math.cos(a) * spd,
+                  0.6 + Math.random() * 2.1 * intensity,
+                  Math.sin(a) * spd,
+                  0.75 + Math.random() * 0.75,
+                  1.4 + Math.random() * 2.2,
+                  0.62, 0.60, 0.57,
+                  1.62 // Authentic Lunar gravity 1.62 m/s²!
+                );
+              }
+            }
+
+            // RCS stabilization puffs during hover
+            if (Math.random() < 0.25 && y > 2.0) {
+              const side = Math.random() > 0.5 ? 2.1 : -2.1;
+              spawnParticle(x + side, y + 4.9, z, side * 3.5, 0.4, (Math.random() - 0.5) * 1.5, 0.35, 0.35, 0.88, 0.94, 1.0, 0);
+            }
+
+            // Dramatic landing camera: low heroic angle looking up at Eagle descending over cratered surface
+            desiredTarget = [x * 0.85, y + 2.4, z * 0.85];
+            desiredCamPos = [lerp(-18, -14.5, q), lerp(14, 3.2, smootherstep(0, 1, q)), lerp(20, 14.5, q)];
+          } else {
+            // TOUCHED DOWN AT TRANQUILITY BASE!
+            const q = (p - touchP) / (1.0 - touchP);
+            // Subtle damped suspension shock compression upon touchdown!
+            const bounce = -Math.sin(Math.min(q * 18.0, Math.PI)) * Math.exp(-q * 14.0) * 0.16;
+            lmPos = [0, bounce, 0];
+            lmRot = [0, 0, 0];
+            dpsThrust = Math.max(0, 0.32 * (1.0 - q * 16.0)); // Instant vacuum engine cutoff
+            contactLight = true;
+            altMeters = 0;
+            velMs = 0;
+            fuelPct = 5.2;
+
+            // Slow triumphant orbit around Eagle resting on the Sea of Tranquility
+            const orbA = lerp(-0.78, 0.52, smootherstep(0, 1, q));
+            desiredTarget = [0, 3.1, 0];
+            desiredCamPos = [Math.sin(orbA) * 16.5, lerp(3.2, 4.6, q), Math.cos(orbA) * 16.5];
+          }
+        } else {
+          // PHASE VI: First Step on the Moon (EVA — Armstrong descends ladder, walks, plants US Flag!)
+          const p = (t - 0.84) / 0.16;
+          lmPos = [0, 0, 0];
+          lmRot = [0, 0, 0];
+          dpsThrust = 0;
+          contactLight = true;
+          altMeters = 0;
+          velMs = 0;
+          fuelPct = 5.2;
+
+          hatchOpen = smoothstep(0.0, 0.14, p);
+          showAstro = p > 0.06;
+
+          if (p < 0.38) {
+            // Descending the 9-rung ladder on the front (+Z) leg!
+            const q = smootherstep(0.08, 0.38, p);
+            astroPos = [0, lerp(3.25, 0.22, q), lerp(2.38, 4.28, q)];
+            astroYaw = Math.PI; // Facing ladder while climbing down
+            astroWalk = q * 14.0;
+          } else if (p < 0.72) {
+            // "One small step..." — turns around and walks onto the lunar surface toward flag spot!
+            const q = smootherstep(0.38, 0.72, p);
+            const ax = lerp(0.0, 2.75, q);
+            const az = lerp(4.28, 6.25, q);
+            astroPos = [ax, getTerrainHeight(ax, az), az];
+            astroYaw = lerp(Math.PI, 0.62, smoothstep(0.38, 0.48, p));
+            astroWalk = q * 16.0;
+            footprintProgress = q;
+          } else {
+            // Standing beside the deployed US Flag & ALSEP Retroreflector, saluting / looking at Earth
+            const q = smootherstep(0.72, 1.0, p);
+            const ax = 2.75, az = 6.25;
+            astroPos = [ax, getTerrainHeight(ax, az), az];
+            astroYaw = lerp(0.62, -0.35, smoothstep(0.72, 0.84, p));
+            astroWalk = 0;
+            astroArmRaise = smoothstep(0.76, 0.88, p);
+            footprintProgress = 1.0;
+            flagScale = smoothstep(0.68, 0.78, p);
+          }
+
+          if (p >= 0.68 && flagScale === 0) flagScale = smoothstep(0.68, 0.78, p);
+
+          // Heroic low-angle Apollo Hasselblad camera framing Eagle, Armstrong, US Flag & Earth in the black sky!
+          if (p < 0.42) {
+            desiredTarget = [0, 2.2, 3.3];
+            desiredCamPos = [lerp(5.8, 4.6, p / 0.42), lerp(2.4, 1.85, p / 0.42), lerp(8.8, 9.2, p / 0.42)];
+          } else {
+            const q = (p - 0.42) / 0.58;
+            desiredTarget = [lerp(0.8, 1.8, q), lerp(2.0, 2.5, q), lerp(3.8, 4.2, q)];
+            desiredCamPos = [lerp(4.6, 8.8, q), lerp(1.85, 2.55, q), lerp(9.2, 13.8, q)];
+          }
+        }
+
+        // Dynamic Plume Light on underside of Eagle & regolith
+        sceneLight.plumePos = [lmPos[0], lmPos[1] - 1.2, lmPos[2]];
+        sceneLight.plumeColor = dpsThrust > 0.01 ? [dpsThrust * 3.8, dpsThrust * 2.5, dpsThrust * 1.2] : [0, 0, 0];
+
+        // Camera Orbit & Zoom Blending
+        const camOffset = V3.sub(desiredCamPos, desiredTarget);
+        const rBase = V3.len(camOffset) * state.orbitZoom * (state.camMode === 2 ? 0.62 : 1.0);
+        const baseYaw = Math.atan2(camOffset[0], camOffset[2]);
+        const basePitch = Math.asin(clamp(camOffset[1] / Math.max(V3.len(camOffset), 0.01), -0.92, 0.92));
+        const yaw = baseYaw + state.orbitYaw + (state.camMode === 1 ? elapsedTime * 0.16 : 0);
+        const pitch = clamp(basePitch + state.orbitPitch, 0.04, 1.22); // Keep camera above lunar ground
+
+        const camGoal = [
+          desiredTarget[0] + rBase * Math.cos(pitch) * Math.sin(yaw),
+          Math.max(getTerrainHeight(desiredTarget[0] + rBase * Math.cos(pitch) * Math.sin(yaw), desiredTarget[2] + rBase * Math.cos(pitch) * Math.cos(yaw)) + 0.65, desiredTarget[1] + rBase * Math.sin(pitch)),
+          desiredTarget[2] + rBase * Math.cos(pitch) * Math.cos(yaw)
+        ];
+
+        if (!state.camInitialized) {
+          state.camPosSmooth = camGoal;
+          state.camTargetSmooth = desiredTarget;
+          state.camInitialized = true;
+        } else {
+          const damp = 1.0 - Math.exp(-rawDt * 5.8);
+          state.camPosSmooth = V3.lerp(state.camPosSmooth, camGoal, damp);
+          state.camTargetSmooth = V3.lerp(state.camTargetSmooth, desiredTarget, damp);
+        }
+
+        const view = M4.lookAt(state.camPosSmooth, state.camTargetSmooth, [0, 1, 0]);
+        const proj = M4.perspective(48 * Math.PI / 180, aspect, 0.2, 7500.0);
+        const viewProj = M4.multiply(proj, view);
+
+        // 1. Deep-space starfield & Sun corona
+        drawStarsAndSun(view, proj, sunDir, dpr);
+
+        // 2. Iconic Blue Earth hanging high in the pitch-black lunar sky!
+        const earthSkyPos = V3.add(state.camPosSmooth, [-1250, 1280, -1850]);
+        drawEarthBody(earthSkyPos, 118, elapsedTime * 0.014 + 1.8, viewProj, state.camPosSmooth, sunDir, elapsedTime);
+
+        // 3. High-Detail 3D Sea of Tranquility Terrain
+        useProg(progTerrain);
+        gl.uniformMatrix4fv(progTerrain.u.uViewProj, false, viewProj);
+        gl.uniform3fv(progTerrain.u.uCamPos, state.camPosSmooth);
+        gl.uniform3fv(progTerrain.u.uSunDir, sunDir);
+        gl.uniform3fv(progTerrain.u.uLmPos, lmPos);
+        gl.uniform1f(progTerrain.u.uLmShadowStrength, smoothstep(180.0, 25.0, altMeters));
+        gl.uniform3fv(progTerrain.u.uPlumePos, [lmPos[0], lmPos[1] + 0.5, lmPos[2]]);
+        gl.uniform1f(progTerrain.u.uPlumeIntensity, dpsThrust * smoothstep(45.0, 1.0, altMeters) * 1.45);
+        gl.uniform1f(progTerrain.u.uFootprintProgress, footprintProgress);
+        gl.uniform1i(progTerrain.u.uRegolithTex, 0);
+        gl.uniform1i(progTerrain.u.uRegolithNorm, 1);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, TEX.regolith.albedo);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, TEX.regolith.normal);
+
+        if (progTerrain.a.aPos !== undefined && progTerrain.a.aPos >= 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, MESH.terrain.vboPos);
+          gl.vertexAttribPointer(progTerrain.a.aPos, 3, gl.FLOAT, false, 0, 0);
+        }
+        if (progTerrain.a.aNorm !== undefined && progTerrain.a.aNorm >= 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, MESH.terrain.vboNorm);
+          gl.vertexAttribPointer(progTerrain.a.aNorm, 3, gl.FLOAT, false, 0, 0);
+        }
+        if (progTerrain.a.aUV !== undefined && progTerrain.a.aUV >= 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, MESH.terrain.vboUV);
+          gl.vertexAttribPointer(progTerrain.a.aUV, 2, gl.FLOAT, false, 0, 0);
+        }
+        if (progTerrain.a.aColorVar !== undefined && progTerrain.a.aColorVar >= 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, MESH.terrain.vboCol);
+          gl.vertexAttribPointer(progTerrain.a.aColorVar, 1, gl.FLOAT, false, 0, 0);
+        }
+
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, MESH.terrain.ibo);
+        gl.drawElements(gl.TRIANGLES, MESH.terrain.count, MESH.terrain.indexType, 0);
+
+        // 4. Scattered 3D Lunar Boulders, Eagle LM, Astronaut, Flag & ALSEP
+        beginPBRPass(viewProj, state.camPosSmooth);
+
+        for (let i = 0; i < BOULDERS.length; i++) {
+          const b = BOULDERS[i];
+          const distToCam = V3.len(V3.sub(b.pos, state.camPosSmooth));
+          if (distToCam > 550) continue;
+          drawPBR(MESH.boulders[b.variant], M4.composeTRS(b.pos, b.rot, b.scale), MAT.boulder);
+        }
+
+        const lmMat = M4.composeTRS(lmPos, lmRot, null);
+        drawLM(lmMat, 1.0, hatchOpen, contactLight);
+
+        if (showAstro) {
+          drawAstronaut(M4.composeTRS(astroPos, [0, astroYaw, 0], null), astroWalk, astroArmRaise);
+        }
+        if (flagScale > 0.01) {
+          const fx = 4.05, fz = 6.35;
+          drawEVAEquipment([fx, getTerrainHeight(fx, fz), fz], flagScale);
+        }
+
+        // 5. DPS Descent Engine Luminous Vacuum Exhaust Plume
+        if (dpsThrust > 0.01) {
+          const plumeLen = Math.min(1.15 * dpsThrust, Math.max(0.18, (altMeters + 0.6) / 7.5));
+          const plumeMat = M4.multiply(lmMat, M4.composeTRS([0, 0.56, 0], null, [0.95, plumeLen, 0.95]));
+          drawPlume(plumeMat, viewProj, elapsedTime, dpsThrust * 0.96, [1.0, 0.94, 0.80], [0.95, 0.56, 0.22]);
+        }
+
+        // 6. Radial Regolith Dust & RCS Particles
+        updateAndDrawParticles(rawDt, viewProj, dpr);
+
+        telemetry.altText = altMeters >= 100 ? `${Math.round(altMeters)} м` : `${altMeters.toFixed(1)} м`;
+        telemetry.velText = `${velMs.toFixed(1)} м/с`;
+        telemetry.thrustPct = dpsThrust * 100;
+        telemetry.fuelPct = fuelPct;
+        telemetry.contact = contactLight;
+      }
+
+      updateHUD(t, telemetry);
+      requestAnimationFrame(renderFrame);
+    }
+
+    // Dismiss Loading Screen & Start 60 FPS Loop
+    requestAnimationFrame(() => {
+      const loader = document.getElementById('loading-screen');
+      if (loader) loader.classList.add('done');
+      setTimeout(() => { if (loader) loader.remove(); }, 550);
+      prevNow = performance.now();
+      requestAnimationFrame(renderFrame);
+    });
+  })();
+  </script>
+</body>
+</html>
