@@ -25,6 +25,18 @@ window.PROJECTS = [
     accent: '#6ee7ff',
   },
   {
+    id: 'aeronaut',
+    title: 'AERONAUT — Высший пилотаж',
+    type: 'game',
+    tag: '3D-Авиасимулятор',
+    description: 'Учебный 3D-полёт на EXTRA 330LX в швейцарских Альпах: бочка, мёртвая петля, Иммельман, переворот и Кубинская восьмёрка.',
+    model: 'gpt-6-astra-max',
+    prompt: '3D html игра про самолет, который должен показывать разные фигуры высшего пилотажа',
+    href: './projects/aeronaut/',
+    cover: './projects/aeronaut/cover.jpg',
+    accent: '#f97316',
+  },
+  {
     id: 'zombie-td-claude',
     title: 'Мёртвый рубеж — люди против зомби',
     type: 'game',
