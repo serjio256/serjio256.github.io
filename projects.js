@@ -5,6 +5,17 @@
 
 window.PROJECTS = [
   {
+    id: 'zombie-td-subq',
+    title: 'Последний рубеж — 3D-оборона',
+    type: 'game',
+    tag: '3D Tower Defense',
+    description: '3D-оборона от волн зомби: 8 видов турелей с улучшениями, 5 локаций разной сложности и до 16 волн мертвецов.',
+    model: 'Opencode GO SubQ Savant 1.4 max',
+    href: './projects/zombie-td-subq/',
+    cover: './projects/zombie-td-subq/cover.jpg',
+    accent: '#a3e635',
+  },
+  {
     id: 'apollo-11-landing',
     title: 'Аполлон-11 · Первое прилунение (3D)',
     type: 'video',
