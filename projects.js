@@ -5,6 +5,18 @@
 
 window.PROJECTS = [
   {
+    id: 'rainhouse-fps',
+    title: 'RAINHOUSE — Sector 04',
+    type: 'game',
+    tag: '3D-шутер · Фотореализм',
+    description: 'Фотореалистичный шутер от первого лица: дождливый двор подстанции с отражениями в лужах, 5 волн противников и бесконечный режим, MK18 MOD-1 и P226-TAC с прицеливанием, лазером и фонариком.',
+    model: 'gemini-4-carbon',
+    prompt: 'You know, you should also build me a FPS. Insanely detailed quality pls, something that looks visually like it can keep up with AAA. Make it small in scope (like a tiny level) but otherwise impressive photorealistic graphics.',
+    href: './projects/rainhouse-fps/',
+    cover: './projects/rainhouse-fps/cover.jpg',
+    accent: '#f5b961',
+  },
+  {
     id: 'zombie-td-subq',
     title: 'Последний рубеж — 3D-оборона',
     type: 'game',
