@@ -5,6 +5,18 @@
 
 window.PROJECTS = [
   {
+    id: 'nightglass-fps',
+    title: 'NIGHTGLASS — Sector 07',
+    type: 'game',
+    tag: '3D-шутер · Фотореализм',
+    description: 'Фотореалистичный FPS в дождливом неоновом переулке: отражения в лужах, шейдерный дождь с молниями и громом, 3 волны боевых андроидов (22 противника), карабин VK-7 и пистолет RHO-9 с прицеливанием, тактический HUD с радаром и полностью процедурный звук.',
+    model: 'deepseek-v4.1-flash-1214',
+    prompt: 'You know, you should also build me a FPS. Insanely detailed quality pls, something that looks visually like it can keep up with AAA. Make it small in scope (like a tiny level) but otherwise impressive photorealistic graphics.',
+    href: './projects/nightglass-fps/',
+    cover: './projects/nightglass-fps/cover.jpg',
+    accent: '#5fe6ff',
+  },
+  {
     id: 'rainhouse-fps',
     title: 'RAINHOUSE — Sector 04',
     type: 'game',
