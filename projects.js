@@ -5,6 +5,49 @@
 
 window.PROJECTS = [
   {
+    id: 'earth-snake-ouroboros',
+    title: 'OUROBOROS — змейка на поверхности Земли',
+    type: 'game',
+    tag: '3D-аркада · Фотореализм',
+    description: 'Хромово-огненная змейка скользит по фотореалистичной Земле: без стен и краёв — каждая прямая возвращает вас к собственному следу. Буст сжигает хвост как топливо, комбо до x8, метеориты и бонус за пересечение терминатора дня и ночи.',
+    model: 'gemini-4-carbon',
+    prompt: `You are an elite game director, technical artist, and graphics engineer. Build "OUROBOROS" — a jaw-dropping, ultra-realistic 3D Snake game played on the surface of planet Earth. Deliverable: one complete, self-contained HTML file (Three.js via a pinned CDN import map, WebAudio, no build step, no other dependencies). Output only the finished, working code — no explanations, no questions, no placeholders, no partial slices.
+VISION
+A chrome-and-ember serpent glides over a photoreal Earth at treetop altitude, carving a luminous wake across oceans and continents. The planet is the board: no walls, no edges — every straight line is a great circle that eventually brings you back into your own trail. Your orbit is your enemy. The first frame must stun: Earth fills the view, the terminator glows, city lights sparkle on the night side, clouds drift, stars and a Milky Way band behind, the serpent already alive in an attract-mode demo orbit.
+CORE LOOP & MECHANICS (all mandatory, all genuinely working)
+- Movement: the head advances along the sphere at a constant base speed; steering rotates its tangent heading (A/D or Left/Right). With no input the serpent flies a perfect great circle and returns to its start — this loop is the heart of the game.
+- Growth: eat golden energy cores (+1 segment, +100 x multiplier). The body follows the head's recorded surface path, arc-length resampled, hugging the terrain, never clipping the globe.
+- Boost (the signature risk/reward): hold Space/Up to burn tail segments as fuel — speed x1.8, score ticks up, tail visibly shrinks, embers stream off the body. Minimum length 4; you cannot burn below it.
+- Brake: Down/S slows and tightens the turn radius for precision threading.
+- Combo: pickups within 5 s chain the multiplier x1 to x8; the HUD meter decays visibly; crossing the day/night terminator grants a x2 "terminator bonus" for 3 s, rewarding bold routing.
+- Pickups, each telegraphed by a vertical beam of light: gold cores (grow), cyan phase orbs (5 s of ghosting through your own tail), magenta shields (absorb one hit). Spawn on reachable surface, never inside the body.
+- Hazards: your own body (fair angular-distance collision, tuned hitbox) and, from level 3, meteor strikes telegraphed by a 2 s target ring, then impact shockwave.
+- Day/night cycle: the sun orbits in real time; on the night side cores spawn near city lights and the serpent's head lamp illuminates the terrain below.
+- Progression: every 8 cores advances the orbit level — speed up, denser spawns, meteors from level 3. Difficulty select on the start screen: Drift / Storm / Cataclysm (base speed, meteor density, combo window).
+- Loss: tail or meteor hit without a shield triggers a cinematic crash — slow-mo, surface shockwave ring, particle burst, camera pull-back — then the results screen with instant restart. Best score persisted in guarded localStorage.
+CAMERA
+Damped chase camera behind and above the serpent, looking along its tangent, up vector locked to the surface normal; wheel/pinch adjusts chase distance; subtle speed-based FOV kick and shake on boost and crash; the camera never clips into the globe. On the start screen and in pause: free orbit — drag to rotate, wheel to zoom, inertial damping — around the living planet.
+ULTRA-REALISTIC RENDERING (Three.js r160+, ACESFilmic tone mapping, sRGB output)
+- Earth: 2048 px day map, normal map, ocean specular mask, and night-lights emissive blended by sun direction via an onBeforeCompile shader injection; a separate slowly drifting alpha cloud sphere; a Fresnel atmosphere shell (additive blue-to-cyan rim) plus outer glow.
+- Textures: load from threejs.org/examples/textures/planets/ with a jsdelivr GitHub mirror fallback; if both fail, generate procedural canvas textures (continents, city lights, clouds) so the game always runs and never shows a broken sphere.
+- Lighting: warm directional sun key with a procedural lens-flare sprite, cool hemisphere fill, serpent head point light on the night side; emissive accents feed the bloom.
+- Sky: 8000-star field with color-temperature variation, a procedural Milky Way band, slow nebula sprites, a small orbiting Moon.
+- Serpent: InstancedMesh PBR segments (metalness ~0.9, roughness ~0.25, PMREM space environment map), iridescent sheen, emissive spine ribbon, glowing eyes, fading surface wake.
+- Post: EffectComposer + UnrealBloomPass (threshold ~0.85, strength ~0.7) + FXAA + a film-grain/vignette pass; chromatic-aberration kick on boost. No depth of field during play.
+- Particles: fully pooled pickup bursts, boost embers, crash shockwave expanding along the surface, meteor trails.
+SOUND (WebAudio, fully synthesized, on by default after the first user gesture)
+Deep space drone pad, speed-tied wind, pentatonic pickup chimes rising with the combo, boost burn noise, shield hum, meteor whistle and impact, crash sub-drop, UI ticks. One always-visible mute button at the top that silences everything in one action and shows its current state.
+UI/UX
+Start screen: the live rotating Earth behind the title "OUROBOROS", tagline "every straight line comes back for you", difficulty select, control diagram, START. HUD: score and best, length, speed, combo meter, boost fuel, shield icon, orbit level. Pause (P/Esc) with resume and restart. Game over: cores eaten, max combo, distance in km, time survived, score, NEW RECORD badge, restart button. Settings limited to essentials: difficulty, audio, restart. Mobile: left/right touch zones steer, dedicated on-screen boost and brake buttons, fully playable from 360x640 in portrait and landscape.
+ENGINEERING
+One single requestAnimationFrame loop; fixed 60 Hz logic with render interpolation and dt clamp; pixelRatio capped at 2; InstancedMesh for body and particles; zero per-frame allocations in hot paths; geometries and materials reused, never rebuilt; pause on visibilitychange; resize without distortion; preventDefault on game keys; no duplicated loops, listeners, timers, or state on restart.
+ACCEPTANCE (verify every item before delivering)
+The full loop start -> steer -> eat -> grow -> boost -> crash -> restart runs error-free; straight movement demonstrably closes a great circle; tail collision is accurate and fair; boost actually consumes the tail; phase and shield pickups work; meteors telegraph and kill; the camera never enters the globe; restart fully resets state; mute silences all audio; pause/resume is correct; resize and mobile layouts are clean with no clipped HUD; 60 fps on mid-range hardware; the texture fallback keeps the game playable. Output only the complete HTML file.`,
+    href: './projects/earth-snake-ouroboros/',
+    cover: './projects/earth-snake-ouroboros/cover.jpg',
+    accent: '#ff7a1f',
+  },
+  {
     id: 'nightglass-fps',
     title: 'NIGHTGLASS — Sector 07',
     type: 'game',
