@@ -5,6 +5,24 @@
 
 window.PROJECTS = [
   {
+    id: 'blacksite-fps',
+    title: 'BLACKSITE — Rain Protocol',
+    type: 'game',
+    tag: '3D-шутер · Фотореализм',
+    description: 'Ночной штурм укреплённого прибрежного склада под ливнем: фотографические PBR-текстуры, отражения в лужах, объёмные прожекторы и молнии. Бой с ЧВК, подрыв C4 трёх узлов связи и эвакуация под зелёной ракетницей; MK18 Mod 1 с глушителем, лазером и фонариком, 3 сложности и ранги S–C.',
+    model: 'kimi-k3.2-flash',
+    prompt: 'You know, you should also build me a FPS. Insanely detailed quality pls, something that looks visually like it can keep up with AAA. Make it small in scope (like a tiny level) but otherwise impressive photorealistic graphics.',
+    tokens: `Расход токенов за всю сессию (по журналу на текущий момент):
+Вызовов модели: 168 (167 в основном цикле + 1 вызов сжатия контекста).
+Выходные (сгенерировано): 472 665 (~0,47 млн).
+Входные без кэша: 654 880 (~0,65 млн).
+Входные из кэша (cache read): 32 089 600 (~32,09 млн, ~97% входного объёма — это повторная передача контекста на каждом шаге агента).
+Суммарно вход + выход: 33 217 145 (~33,2 млн).`,
+    href: './projects/blacksite-fps/',
+    cover: './projects/blacksite-fps/cover.jpg',
+    accent: '#8df0c1',
+  },
+  {
     id: 'earth-snake-ouroboros',
     title: 'OUROBOROS — змейка на поверхности Земли',
     type: 'game',

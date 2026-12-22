@@ -415,7 +415,7 @@
           link.append(thumb, body);
           card.appendChild(link);
 
-          if (p.model || p.prompt) {
+          if (p.model || p.prompt || p.tokens) {
             const meta = document.createElement('div');
             meta.className = 'meta';
             meta.style.padding = '10px 18px 16px';
@@ -435,6 +435,18 @@
               const pt = document.createElement('p');
               pt.textContent = p.prompt;
               details.append(summary, pt);
+              meta.appendChild(details);
+            }
+
+            if (p.tokens) {
+              const details = document.createElement('details');
+              details.className = 'prompt-box';
+              const summary = document.createElement('summary');
+              summary.textContent = 'Расход токенов';
+              const tt = document.createElement('p');
+              tt.textContent = p.tokens;
+              tt.style.whiteSpace = 'pre-line';
+              details.append(summary, tt);
               meta.appendChild(details);
             }
 
